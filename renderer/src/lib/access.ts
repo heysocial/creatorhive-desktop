@@ -65,7 +65,10 @@ export interface MeAccessResponse {
   affiliateJobs?: boolean;
   /** "Job board · Coming soon": the board isn't open for this member yet. */
   jobBoardLocked?: boolean;
-  /** Gender, age range or ethnicity still missing: the profile step comes back first (docs/affiliate-job-board-v2.md §4). */
+  /** Under 18 (docs/date-of-birth.md): the account is locked; only the blocked screen and Sign out. */
+  underage?: boolean;
+  underageMessage?: string | null;
+  /** Gender, date of birth or ethnicity still missing: the profile step comes back first (docs/affiliate-job-board-v2.md §4). */
   profileFieldsRequired?: boolean;
   mustChangePassword?: boolean;
   welcomePending?: boolean;

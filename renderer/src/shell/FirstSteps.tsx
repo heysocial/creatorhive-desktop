@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Camera, Check } from "lucide-react";
-import { api, ApiError, keys, PASSWORD_REQUIRED_EVENT, queryClient } from "../lib/api";
+import { Camera, Check, Lock } from "lucide-react";
+import { api, ApiError, isUnderage, keys, onUnderage, PASSWORD_REQUIRED_EVENT, queryClient, UNDERAGE_TEXT } from "../lib/api";
 import { nav } from "../lib/nav";
 import { ch, type SessionUser } from "../lib/bridge";
 import { ME_ACCESS_KEY, useMeAccess } from "../lib/access";
 import { Avatar } from "../lib/ui";
 import { photoError } from "../lib/photo-error";
-import { AGE_RANGES, ETHNICITIES, GENDERS, GENDERS_WITH_UNSPECIFIED, ageLabel, toggleEthnicity, type Gender } from "../lib/profileFields";
+import { BIRTH_DATE_HINT, ETHNICITIES, GENDERS, GENDERS_WITH_UNSPECIFIED, ageLabel, ageRangeOf, todayDate, toggleEthnicity, type Gender } from "../lib/profileFields";
 
 /*
   The Weekend Starter's simpler sign-up (creatorhive-app docs/weekend-signup.md).
   A new buyer signs in with the temporary password from the email; before
   anything else opens they choose their own ("Create your password", no way
-  around it but Sign out), then the profile step (photo, gender, age range,
-  ethnicity, bio), then Home. The profile step also comes back for a student
-  still missing gender, age range or ethnicity (`profileFieldsRequired`,
-  creatorhive-app docs/affiliate-job-board-v2.md §4).
+  around it but Sign out), then the profile step (photo, gender, date of
+  birth, ethnicity, bio), then Home. The profile step also comes back for a
+  student still missing gender, date of birth or ethnicity
+  (`profileFieldsRequired`, creatorhive-app docs/affiliate-job-board-v2.md §4).
   GET /api/me/access says which step is due, after sign-in and on every launch;
   any request refused with PASSWORD_CHANGE_REQUIRED brings the first step back.
+  Under 18 (`underage`, or any request refused 403 UNDERAGE, docs/date-of-birth.md)
+  comes before everything: the blocked screen, nothing but Sign out.
 */
 
-type Step = "loading" | "password" | "profile" | "done";
+type Step = "loading" | "underage" | "password" | "profile" | "done";
 
 export function FirstSteps({ user, onUser, children }: { user: SessionUser; onUser: (patch: Partial<SessionUser>) => void; children: ReactNode }) {
   const me = useMeAccess();
@@ -33,9 +35,15 @@ export function FirstSteps({ user, onUser, children }: { user: SessionUser; onUs
     window.addEventListener(PASSWORD_REQUIRED_EVENT, required);
     return () => window.removeEventListener(PASSWORD_REQUIRED_EVENT, required);
   }, []);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  useEffect(() => onUnderage((message) => {
+    setBlocked(message);
+    void queryClient.invalidateQueries({ queryKey: ME_ACCESS_KEY });
+  }), []);
 
   // Until the answer is in, nothing of the app shows (it would only be refused); a failed read lets the app open, as before.
-  const step: Step = forced || me.data?.mustChangePassword ? "password"
+  const step: Step = blocked || me.data?.underage || isUnderage(me.error) ? "underage"
+    : forced || me.data?.mustChangePassword ? "password"
     : me.data?.welcomePending || me.data?.profileFieldsRequired ? "profile"
     : me.isPending ? "loading" : "done";
 
@@ -45,9 +53,25 @@ export function FirstSteps({ user, onUser, children }: { user: SessionUser; onUs
   }
 
   if (step === "loading") return <div className="signin" />;
+  if (step === "underage") return <Underage message={me.data?.underageMessage || blocked || UNDERAGE_TEXT} />;
   if (step === "password") return <CreatePassword email={user.email} onDone={() => void next()} />;
   if (step === "profile") return <Welcome user={user} onUser={onUser} firstTime={me.data?.welcomePending === true} onDone={() => void next()} />;
   return <>{children}</>;
+}
+
+/* ---------- Under 18: the account is locked ---------- */
+
+/** The server's message and Sign out, nothing else. Also over a pop-out window (Popout.tsx). */
+export function Underage({ message }: { message: string }) {
+  return (
+    <div className="signin underage">
+      <div className="soon-card underage-card" role="alert">
+        <div className="soon-icon" aria-hidden><Lock /></div>
+        <p className="underage-text">{message}</p>
+        <button type="button" className="btn honey lg" onClick={() => void ch.auth.signOut()}>Sign out</button>
+      </div>
+    </div>
+  );
 }
 
 /* ---------- Create your password ---------- */
@@ -126,12 +150,13 @@ function CreatePassword({ email, onDone }: { email: string; onDone: () => void }
 const BIO_MAX = 160;
 const PHOTO_NEEDED = "Show us that face! Add a photo so the hive knows who you are.";
 
-interface Profile { name: string; avatarUrl: string | null; bio: string | null; gender: Gender | null; ageRange?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
+interface Profile { name: string; avatarUrl: string | null; bio: string | null; gender: Gender | null; birthDate?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
 
 function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUser: (patch: Partial<SessionUser>) => void; firstTime: boolean; onDone: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [gender, setGender] = useState<Gender | null>(null);
-  const [ageRange, setAgeRange] = useState<string | null>(null);
+  const [birthDate, setBirthDate] = useState("");
+  const [birthError, setBirthError] = useState<string | null>(null);
   const [ethnicities, setEthnicities] = useState<string[]>([]);
   const [bio, setBio] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -145,7 +170,7 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
     void api<{ profile: Profile }>("/api/profile").then(({ profile: p }) => {
       setProfile(p);
       setGender(p.askProfileFields && p.gender === "unspecified" ? null : p.gender);
-      setAgeRange(p.ageRange ?? null);
+      setBirthDate(p.birthDate ?? "");
       setEthnicities(Array.isArray(p.ethnicities) ? p.ethnicities : []);
       setBio(p.bio ?? "");
     }).catch(() => setError("Your profile couldn't be loaded. Check your connection."));
@@ -168,6 +193,7 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
     if (!file && !current) { setPhotoPrompt(true); return; }
     setSaving(true);
     setError(null);
+    setBirthError(null);
     try {
       let avatarUrl = current;
       if (file) {
@@ -175,11 +201,11 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
         if (!upload.ok) throw new Error(photoError(upload.error, upload.data));
         avatarUrl = (upload.data as { avatarUrl?: string } | undefined)?.avatarUrl ?? avatarUrl;
       }
-      await api("/api/profile", { method: "PATCH", body: ask ? { gender, ageRange, ethnicities, bio } : { gender, bio } });
+      await api("/api/profile", { method: "PATCH", body: ask ? { gender, birthDate, ethnicities, bio } : { gender, bio } });
       // The profile step is done: the Welcome channel next when the server names it (Nov 27 2026), else Home.
-      // It answers 409 PROFILE_FIELDS while gender, age range or ethnicity is missing (servers from Nov 30 2026).
+      // It answers 409 PROFILE_FIELDS while gender, date of birth or ethnicity is missing (servers from Nov 30 2026).
       const welcome = await api<{ welcomeChannel?: { id: string; slug: string } | null }>("/api/me/welcome", { method: "POST" }).catch((caught) => {
-        if (caught instanceof ApiError && caught.data?.code === "PROFILE_FIELDS") throw new Error(typeof caught.data.error === "string" ? caught.data.error : "Choose your gender, age range and ethnicity.");
+        if (caught instanceof ApiError && caught.data?.code === "PROFILE_FIELDS") throw new Error(typeof caught.data.error === "string" ? caught.data.error : "Choose your gender, date of birth and ethnicity.");
         return undefined;
       });
       if (avatarUrl !== user.image) onUser({ image: avatarUrl });
@@ -190,6 +216,12 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
       }
       onDone();
     } catch (caught) {
+      // Under 18: the blocked screen takes over (FirstSteps). A date the server refuses: its words under the field.
+      if (isUnderage(caught)) return;
+      if (caught instanceof ApiError && caught.data?.code === "BIRTH_DATE_INVALID") {
+        setBirthError(typeof caught.data.error === "string" ? caught.data.error : "Enter a real date of birth.");
+        return;
+      }
       const field = caught instanceof ApiError && caught.data?.fieldErrors ? Object.values(caught.data.fieldErrors as Record<string, string>)[0] : null;
       setError(field ?? (caught instanceof ApiError && typeof caught.data?.error === "string" ? caught.data.error
         : caught instanceof Error && !(caught instanceof ApiError) ? caught.message : "Your profile couldn't be saved. Try again."));
@@ -201,9 +233,10 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
   const name = profile?.name || user.name || "Creator";
   const avatar = preview ?? profile?.avatarUrl ?? user.image ?? null;
   const bioLength = [...bio].length;
-    // Students (`askProfileFields`): gender Female or Male, age range and ethnicity, all required.
+  // Students (`askProfileFields`): gender Female or Male, date of birth and ethnicity, all required.
   const ask = profile?.askProfileFields === true;
-  const fieldsSet = !ask || Boolean(gender && gender !== "unspecified" && ageRange && ethnicities.length);
+  const fieldsSet = !ask || Boolean(gender && gender !== "unspecified" && birthDate && ethnicities.length);
+  const range = ageRangeOf(birthDate);
   return (
     <div className="signin first-steps">
       <div className="signin-card fs-wide">
@@ -234,16 +267,13 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
           </fieldset>
           {ask ? (
             <>
-              <fieldset className="fs-gender" disabled={saving}>
-                <legend>Age range</legend>
-                <div>
-                  {AGE_RANGES.map((range) => (
-                    <button key={range} type="button" className={`chip ${ageRange === range ? "on" : ""}`} aria-pressed={ageRange === range} onClick={() => setAgeRange(range)}>
-                      {ageRange === range ? <Check /> : null}{ageLabel(range)}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
+              <label htmlFor="welcome-birth" className="fs-field-label">Date of birth</label>
+              <input id="welcome-birth" className="field" type="date" max={todayDate()} disabled={saving} value={birthDate}
+                aria-invalid={birthError ? true : undefined} aria-describedby="welcome-birth-help"
+                onChange={(event) => { setBirthDate(event.target.value); setBirthError(null); }} />
+              <small id="welcome-birth-help" className="fs-hint">{BIRTH_DATE_HINT}</small>
+              {range ? <small className="fs-hint fs-range">Age range: {ageLabel(range)}</small> : null}
+              {birthError ? <div className="signin-error" role="alert">{birthError}</div> : null}
               <fieldset className="fs-gender" disabled={saving}>
                 <legend>Ethnicity</legend>
                 <small className="fs-hint">Choose all that apply.</small>

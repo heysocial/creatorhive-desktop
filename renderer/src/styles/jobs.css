@@ -67,5 +67,18 @@
 /* The sidebar's "Job board · Coming soon" row: the lock right after the note. */
 .sb-item .sb-lock.jb-soon-lock { margin-left: 6px; }
 
-/* The profile step's and Settings' age range and ethnicity (shell/FirstSteps.tsx, views/settings/Settings.tsx). */
+/* The profile step's and Settings' date of birth and ethnicity (shell/FirstSteps.tsx, views/settings/Settings.tsx). */
 .set-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 360px; }
+
+/* Date of birth (docs/date-of-birth.md): the profile step's field lines up with the fieldsets; in Settings the range and any error sit under it. */
+.fs-form label.fs-field-label { margin-top: 6px; }
+.fs-form .field[aria-invalid="true"], .set-ctl .field[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px #D93636; }
+.fs-range { color: var(--ink-2); font-weight: 600; }
+.set-ctl:has(> .set-date) { flex-direction: column; align-items: flex-end; gap: 4px; }
+.set-ctl .field.set-date { width: 180px; }
+
+/* Under 18: the account is locked (shell/FirstSteps.tsx Underage): the locked screen's card over the whole window. */
+.signin.underage { padding: 32px 20px; }
+.underage-card { -webkit-app-region: no-drag; gap: 14px; }
+.underage-text { max-width: 330px; color: var(--ink-2); font-size: 15px; line-height: 1.5; text-wrap: pretty; user-select: text; }
+.underage-card .btn.lg { height: 44px; padding: 0 22px; font-size: 15px; }

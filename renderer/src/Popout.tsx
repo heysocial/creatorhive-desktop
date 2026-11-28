@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { LockScreen } from "./App";
 import { ch, type SessionUser } from "./lib/bridge";
-import { queryClient, useChannels, useConversations, useHeySocialAccess } from "./lib/api";
+import { onUnderage, queryClient, useChannels, useConversations, useHeySocialAccess } from "./lib/api";
+import { Underage } from "./shell/FirstSteps";
 import { useRealtimeRefresh } from "./lib/realtime";
 import { Conversation, ThreadPanel } from "./views/messages/Conversation";
 import { ChannelGate } from "./views/messages/ComingSoon";
@@ -20,6 +21,9 @@ export function Popout({ kind, id }: { kind: string; id: string }) {
   const [user, setUser] = useState<SessionUser | null | undefined>(undefined);
   const [locked, setLocked] = useState(false);
   useEffect(() => { void ch.app.isLocked().then(setLocked); return ch.app.onLocked(setLocked); }, []);
+  // Under 18 (docs/date-of-birth.md): any window refused 403 UNDERAGE, so every window shows the blocked screen.
+  const [underage, setUnderage] = useState<string | null>(null);
+  useEffect(() => onUnderage(setUnderage), []);
   useEffect(() => {
     void ch.auth.session().then(({ user: u }) => setUser(u ?? null));
     return ch.auth.onChanged(() => {
@@ -29,6 +33,7 @@ export function Popout({ kind, id }: { kind: string; id: string }) {
   }, []);
   if (user === undefined) return <div className="popout-shell" />;
   if (user === null) return <div className="popout-shell"><div className="empty-state">Sign in to CreatorHive first.</div></div>;
+  if (underage) return <Underage message={underage} />;
   return <><PopoutBody kind={kind} id={id} user={user} />{locked && kind !== "huddle" ? <LockScreen /> : null}</>;
 }
 
