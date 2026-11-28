@@ -197,7 +197,7 @@ function Help() {
   );
 }
 
-interface Profile { name: string; avatarUrl: string | null; bio: string | null; instagram: string | null; location: string | null; headline: string | null; gender: "male" | "female" | "unspecified" | null; birthDate?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
+interface Profile { name: string; avatarUrl: string | null; bio: string | null; instagram: string | null; location: string | null; headline: string | null; gender: "male" | "female" | "unspecified" | null; ageRange?: string | null; birthDate?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
 
 function Account({ user }: { user: SessionUser }) {
   const profile = useQuery({ queryKey: ["my-profile"], queryFn: async () => (await api<{ profile: Profile }>("/api/profile")).profile });
@@ -263,7 +263,8 @@ function Account({ user }: { user: SessionUser }) {
             <Row title="Date of birth" sub={BIRTH_DATE_HINT}>
               <input className="field set-date" type="date" max={todayDate()} value={v.birthDate ?? ""} aria-invalid={errors.birthDate ? true : undefined}
                 onChange={(e) => { setDraft({ ...draft, birthDate: e.target.value || null }); setErrors(({ birthDate: _, ...rest }) => rest); }} />
-              {ageRangeOf(v.birthDate) ? <small>Age range: {ageLabel(ageRangeOf(v.birthDate)!)}</small> : null}
+              {/* No date yet: the range they keep until they add one (docs/date-of-birth.md). */}
+              {(v.birthDate ? ageRangeOf(v.birthDate) : v.ageRange) ? <small>Age range: {ageLabel((v.birthDate ? ageRangeOf(v.birthDate) : v.ageRange)!)}</small> : null}
               {errors.birthDate ? <small className="late-text">{errors.birthDate}</small> : null}
             </Row>
             <Row title="Ethnicity" sub="Choose all that apply">

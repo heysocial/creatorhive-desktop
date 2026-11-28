@@ -150,7 +150,7 @@ function CreatePassword({ email, onDone }: { email: string; onDone: () => void }
 const BIO_MAX = 160;
 const PHOTO_NEEDED = "Show us that face! Add a photo so the hive knows who you are.";
 
-interface Profile { name: string; avatarUrl: string | null; bio: string | null; gender: Gender | null; birthDate?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
+interface Profile { name: string; avatarUrl: string | null; bio: string | null; gender: Gender | null; ageRange?: string | null; birthDate?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
 
 function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUser: (patch: Partial<SessionUser>) => void; firstTime: boolean; onDone: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -236,7 +236,8 @@ function Welcome({ user, onUser, firstTime, onDone }: { user: SessionUser; onUse
   // Students (`askProfileFields`): gender Female or Male, date of birth and ethnicity, all required.
   const ask = profile?.askProfileFields === true;
   const fieldsSet = !ask || Boolean(gender && gender !== "unspecified" && birthDate && ethnicities.length);
-  const range = ageRangeOf(birthDate);
+  // No date yet: the range they keep until they add one (docs/date-of-birth.md).
+  const range = birthDate ? ageRangeOf(birthDate) : profile?.ageRange ?? null;
   return (
     <div className="signin first-steps">
       <div className="signin-card fs-wide">
