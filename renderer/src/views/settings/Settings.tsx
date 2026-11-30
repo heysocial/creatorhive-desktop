@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, Bell, CircleHelp, CircleUser, Keyboard, Loader2, Paintbrush, Receipt, Settings as Cog, Shield } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { ch, type DesktopSettings, type SessionUser } from "../../lib/bridge";
-import { api, ApiError, isUnderage, queryClient, useHeySocialAccess } from "../../lib/api";
+import { api, ApiError, queryClient, useHeySocialAccess } from "../../lib/api";
 import { Avatar } from "../../lib/ui";
 import { useShortcuts } from "../../overlays/Sheets";
 import { InvoiceProfiles } from "../hub/InvoiceDetails";
@@ -10,7 +10,7 @@ import { ThemePicker } from "../heysocial/ThemePicker";
 import { MemberTitles } from "./MemberTitles";
 import { setHelpButtonHidden, useSupport } from "../../lib/support";
 import { photoError } from "../../lib/photo-error";
-import { BIRTH_DATE_HINT, ETHNICITIES, ageLabel, ageRangeOf, todayDate, toggleEthnicity } from "../../lib/profileFields";
+import { AGE_RANGES, ETHNICITIES, ageLabel, toggleEthnicity } from "../../lib/profileFields";
 import "../../styles/jobs.css";
 
 /* The Settings window (⌘,): what this Mac does, and your account on the server. */
@@ -197,7 +197,7 @@ function Help() {
   );
 }
 
-interface Profile { name: string; avatarUrl: string | null; bio: string | null; instagram: string | null; location: string | null; headline: string | null; gender: "male" | "female" | "unspecified" | null; ageRange?: string | null; birthDate?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
+interface Profile { name: string; avatarUrl: string | null; bio: string | null; instagram: string | null; location: string | null; headline: string | null; gender: "male" | "female" | "unspecified" | null; ageRange?: string | null; ethnicities?: string[]; askProfileFields?: boolean }
 
 function Account({ user }: { user: SessionUser }) {
   const profile = useQuery({ queryKey: ["my-profile"], queryFn: async () => (await api<{ profile: Profile }>("/api/profile")).profile });
@@ -260,12 +260,14 @@ function Account({ user }: { user: SessionUser }) {
         </Row>
         {v.askProfileFields ? (
           <>
-            <Row title="Date of birth" sub={BIRTH_DATE_HINT}>
-              <input className="field set-date" type="date" max={todayDate()} value={v.birthDate ?? ""} aria-invalid={errors.birthDate ? true : undefined}
-                onChange={(e) => { setDraft({ ...draft, birthDate: e.target.value || null }); setErrors(({ birthDate: _, ...rest }) => rest); }} />
-              {/* No date yet: the range they keep until they add one (docs/date-of-birth.md). */}
-              {(v.birthDate ? ageRangeOf(v.birthDate) : v.ageRange) ? <small>Age range: {ageLabel((v.birthDate ? ageRangeOf(v.birthDate) : v.ageRange)!)}</small> : null}
-              {errors.birthDate ? <small className="late-text">{errors.birthDate}</small> : null}
+            <Row title="Age range">
+              <span className="set-chips">
+                {AGE_RANGES.map((range) => (
+                  <button key={range} type="button" className={`chip ${v.ageRange === range ? "on" : ""}`} aria-pressed={v.ageRange === range}
+                    onClick={() => setDraft({ ...draft, ageRange: range })}>{ageLabel(range)}</button>
+                ))}
+              </span>
+              {errors.ageRange ? <small className="late-text">{errors.ageRange}</small> : null}
             </Row>
             <Row title="Ethnicity" sub="Choose all that apply">
               <span className="set-chips">
@@ -292,13 +294,7 @@ function Account({ user }: { user: SessionUser }) {
               void profile.refetch();
               profileChanged({ name: saved.profile.name });
             }
-            catch (e) {
-              // Under 18: the blocked screen takes over this window and the main one (shell/FirstSteps.tsx).
-              if (isUnderage(e)) return;
-              if (e instanceof ApiError && e.data?.code === "BIRTH_DATE_INVALID") setErrors({ birthDate: typeof e.data.error === "string" ? e.data.error : "Enter a real date of birth." });
-              else if (e instanceof ApiError && e.data?.fieldErrors) setErrors(e.data.fieldErrors as Record<string, string>);
-              else window.alert("Couldn't save your profile.");
-            }
+            catch (e) { if (e instanceof ApiError && e.data?.fieldErrors) setErrors(e.data.fieldErrors as Record<string, string>); else window.alert("Couldn't save your profile."); }
             finally { setBusy(false); }
           }}>Save profile</button>
         </div>

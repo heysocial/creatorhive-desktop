@@ -109,20 +109,6 @@ export function sendRefusal(failure: unknown): string | null {
 /** Fired when the server answers 403 PASSWORD_CHANGE_REQUIRED: the Create your password screen takes over. */
 export const PASSWORD_REQUIRED_EVENT = "ch:password-required";
 
-/**
- * Under 18 (creatorhive-app docs/date-of-birth.md): the server locked the
- * account and answers every request 403 UNDERAGE with its message. Every
- * window hears it (through the main process's relay) and shows the blocked
- * screen (shell/FirstSteps.tsx).
- */
-export const UNDERAGE_TEXT = "You must be 18 or older to use CreatorHive. If your date of birth is wrong, contact us at info@creatorhiveacademy.com.";
-export function isUnderage(failure: unknown) {
-  return failure instanceof ApiError && failure.status === 403 && failure.data?.code === "UNDERAGE";
-}
-export function onUnderage(listener: (message: string) => void): () => void {
-  return ch.app.onRelay((m) => { if (m.topic === "access" && m.action === "underage") listener(typeof m.data === "string" && m.data ? m.data : UNDERAGE_TEXT); });
-}
-
 /** A JSON call through the main process. Throws on anything but success. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const result = await ch.api<T & { ok?: boolean; error?: string }>({ path, ...init });
@@ -130,10 +116,6 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     // Still on a temporary password: every request but a few is refused until it's changed (shell/FirstSteps.tsx).
     if (result.status === 403 && (result.data as { code?: unknown } | null)?.code === "PASSWORD_CHANGE_REQUIRED") {
       window.dispatchEvent(new Event(PASSWORD_REQUIRED_EVENT));
-    }
-    if (result.status === 403 && (result.data as { code?: unknown } | null)?.code === "UNDERAGE") {
-      const message = (result.data as { error?: unknown }).error;
-      ch.app.relay({ topic: "access", action: "underage", data: typeof message === "string" ? message : UNDERAGE_TEXT });
     }
     throw new ApiError(result.status, result.error ?? result.data?.error, result.data as Record<string, unknown> | null);
   }
