@@ -1,7 +1,7 @@
 {
   "name": "creatorhive-desktop",
   "productName": "CreatorHive",
-  "version": "2.0.78",
+  "version": "2.0.79",
   "description": "CreatorHive for Mac",
   "author": "Hey Social Inc.",
   "license": "UNLICENSED",
@@ -20,8 +20,8 @@
     "preview:release:dry-run": "scripts/build.sh preview release --dry-run"
   },
   "dependencies": {
+    "@ably/pubsub-device": "3.3.0",
     "@vercel/blob": "2.6.1",
-    "ably": "2.29.0",
     "electron-updater": "6.8.10"
   },
   "devDependencies": {

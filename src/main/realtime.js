@@ -8,7 +8,9 @@
   channel it has open) and gets their messages forwarded over IPC.
 */
 
-const Ably = require("ably");
+// Ably's device package (MAU-billed account, Dec 2 2026): declares this connection a device; the token from
+// /api/realtime/token carries the member's id as its clientId.
+const { createClient } = require("@ably/pubsub-device");
 const { siteFetch, signedOut } = require("./site");
 const { debug } = require("./config");
 
@@ -91,7 +93,7 @@ function subscribe(name) {
 
 function start() {
   if (client) return;
-  const next = new Ably.Realtime({
+  const next = createClient({
     authCallback: async (_params, callback) => {
       try {
         const response = await siteFetch("/api/realtime/token");
