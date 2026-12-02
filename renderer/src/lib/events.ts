@@ -9,6 +9,35 @@ import { api, queryClient } from "./api";
   them as one calendar.
 */
 
+/**
+ * Fathom's summary of a past call, as /api/events/calendar sends it since Oct 2026: the purpose and up to three
+ * takeaways, each a jump to its moment in the recording (creatorhive-app lib/calendar/fathom-summary.ts).
+ */
+export interface FathomSummary {
+  purpose: string | null;
+  takeaways: { label: string | null; text: string; url: string | null }[];
+}
+
+/**
+ * The summary in the one shape the screen draws. The server sends the object above; plain text (older servers) is
+ * its purpose; anything else is no summary, never a crash (2.0.76–2.0.77: "e.replace is not a function" in Events).
+ */
+export function fathomSummary(value: unknown): FathomSummary | null {
+  if (typeof value === "string") return value.trim() ? { purpose: value, takeaways: [] } : null;
+  if (!value || typeof value !== "object") return null;
+  const raw = value as { purpose?: unknown; takeaways?: unknown };
+  const purpose = typeof raw.purpose === "string" && raw.purpose.trim() ? raw.purpose : null;
+  const takeaways = (Array.isArray(raw.takeaways) ? raw.takeaways : [])
+    .map((item) => (item && typeof item === "object" ? item as { label?: unknown; text?: unknown; url?: unknown } : null))
+    .filter((item): item is { label?: unknown; text?: unknown; url?: unknown } => Boolean(item && typeof item.text === "string" && item.text.trim()))
+    .map((item) => ({
+      label: typeof item.label === "string" && item.label.trim() ? item.label : null,
+      text: String(item.text),
+      url: typeof item.url === "string" && /^https:\/\//.test(item.url) ? item.url : null,
+    }));
+  return purpose || takeaways.length ? { purpose, takeaways } : null;
+}
+
 export interface CommunityEvent {
   id: string;
   source: "community" | "calendar";
@@ -23,12 +52,12 @@ export interface CommunityEvent {
   rsvpCount?: number;
   organizer?: string | null;
   recordingUrl?: string | null;
-  summary?: string | null;
+  summary?: FathomSummary | null;
   tier?: string | null;
 }
 
 interface ApiEvent { id: string; title: string; description: string | null; locationUrl: string | null; startsAt: string; endsAt: string; rsvpd: boolean; rsvpCount: number; host?: string | null }
-interface CalendarEvent { id: string; title: string; description: string | null; startsAt: string; endsAt: string; joinUrl: string | null; recordingUrl: string | null; summary: string | null; organizer: string; tier: string }
+interface CalendarEvent { id: string; title: string; description: string | null; startsAt: string; endsAt: string; joinUrl: string | null; recordingUrl: string | null; summary: unknown; organizer: string; tier: string }
 
 /** `live`: also refresh every minute (coaching calls every five), for a screen that stays open, such as Home's This week. */
 export function useEvents({ live = false }: { live?: boolean } = {}) {
@@ -51,7 +80,7 @@ export function useEvents({ live = false }: { live?: boolean } = {}) {
     })),
     ...(calendar.data ?? []).map((e) => ({
       id: `cal:${e.id}`, source: "calendar" as const, title: e.title, description: e.description, startsAt: e.startsAt, endsAt: e.endsAt,
-      joinUrl: e.joinUrl, organizer: e.organizer, recordingUrl: e.recordingUrl, summary: e.summary, tier: e.tier,
+      joinUrl: e.joinUrl, organizer: e.organizer, recordingUrl: e.recordingUrl, summary: fathomSummary(e.summary), tier: e.tier,
     })),
   ].sort((a, b) => a.startsAt.localeCompare(b.startsAt)), [community.data, calendar.data]);
   return { all, isLoading: community.isLoading, isError: community.isError && calendar.isError, calendarUnavailable: calendar.isError };

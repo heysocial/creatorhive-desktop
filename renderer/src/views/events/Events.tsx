@@ -94,8 +94,25 @@ function Detail({ event, past, onDeleted }: { event: CommunityEvent | undefined;
         <div className="ev-note"><span className="t-ico honey"><Bell /></span><span><b>Reminder 10 min before</b><small>From Calendar once added, and a Mac notification from CreatorHive</small></span></div>
       ) : null}
       <EventStaffActions key={event.id} event={event} onDeleted={onDeleted} />
-      {event.summary ? <div className="ev-summary"><div className="section-label">Fathom summary</div><RichText text={event.summary} /></div> : null}
-      {event.description ? <div className="ev-desc"><RichText text={event.description.replace(/<[^>]+>/g, " ")} /></div> : null}
+      {event.summary ? (
+        <div className="ev-summary">
+          <div className="section-label">Fathom summary</div>
+          {event.summary.purpose ? <p className="ev-summary-purpose">{event.summary.purpose}</p> : null}
+          {event.summary.takeaways.length ? (
+            <ul className="ev-summary-points">
+              {event.summary.takeaways.map((point, index) => {
+                const body = <>{point.label ? <b>{point.label}: </b> : null}{point.text}</>;
+                return (
+                  <li key={index}>
+                    {point.url ? <button type="button" className="ev-summary-jump" title="Watch this part" onClick={() => ch.app.openExternal(point.url!)}>{body}</button> : body}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+      {typeof event.description === "string" && event.description ? <div className="ev-desc"><RichText text={event.description.replace(/<[^>]+>/g, " ")} /></div> : null}
       <PastList past={past} />
     </aside>
   );

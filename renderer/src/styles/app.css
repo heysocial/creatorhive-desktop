@@ -825,6 +825,11 @@ html.is-popout body { background: var(--card); }
 .ev-note small { color: var(--ink-3); font-size: 12px; }
 .ev-summary, .ev-desc { font-size: 13.5px; }
 .ev-summary .rich, .ev-desc .rich { font-size: 13.5px; }
+/* Fathom's summary: its purpose, then the takeaways, each a jump into the recording (2.0.78) */
+.ev-summary-purpose { margin: 4px 0 6px; font-weight: 600; line-height: 1.45; }
+.ev-summary-points { display: grid; gap: 4px; margin: 0; padding-left: 18px; line-height: 1.45; }
+.ev-summary-jump { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ev-summary-jump:hover { text-decoration: underline; }
 .ev-past { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .tg { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .tg-head { display: grid; border-bottom: 1px solid var(--line); flex: none; overflow: hidden; scrollbar-width: thin; scrollbar-gutter: stable; /* the same gutter as the scrolling body under it */ }
