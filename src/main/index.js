@@ -974,6 +974,8 @@ const shipItLog = () => path.join(app.getPath("home"), "Library", "Caches", "com
 
 let updatePreparing = null; // downloaded by electron-updater, not yet staged by Squirrel
 let installRemembered = false;
+let finishing = null; // { record, timer }: this launch cut an install short and is finishing it (startFinishingInstall)
+const FINISH_INSTALL_TIMEOUT_MS = 90 * 1000;
 
 /*
   Squirrel has staged `version`: from now, Restart (or quitting) installs it.
@@ -994,6 +996,13 @@ function markUpdateReady(version) {
   }
   updateLog.info(`${version} is staged and ready to install`);
   updateReady = version;
+  if (finishing && !updates.isNewer(finishing.record.version, version)) {
+    clearTimeout(finishing.timer);
+    finishing = null;
+    updateLog.info(`finishing the install: restarting into ${version}`);
+    installUpdate();
+    return;
+  }
   updateTray();
   createAppMenu();
   updateLog.info(`telling the window: ${mainWindow && !mainWindow.isDestroyed() ? (mainWindow.webContents.isLoading() ? "loading" : "loaded") : "no window"}`);
@@ -1004,6 +1013,39 @@ ipcMain.handle("update:status", () => {
   return updateReady;
 });
 ipcMain.on("update:banner-shown", (_event, version) => updateLog.info(`banner shown for ${String(version).slice(0, 40)}`));
+
+/*
+  Opened while the last install was still being put in place, which cancels
+  it (updates.js, bug 3a86769a): instead of reporting a failure and offering
+  the same restart later, stage it again now, with the window kept hidden,
+  and restart into it (not when ShipIt logged a real failure: that's
+  reported as before). Decided before the window is made. Anything that goes
+  wrong (an error, nothing staged within FINISH_INSTALL_TIMEOUT_MS) shows the
+  window and falls back to checkLastInstall, which reports it as before.
+*/
+function startFinishingInstall() {
+  if (!IS_MAC || !app.isPackaged || !inApplications()) return false;
+  const record = installRecord.read();
+  const shipIt = record ? updates.shipItSince(updates.logTail(shipItLog()), record.at) : null;
+  if (!updates.interruptedInstall(record, app.getVersion(), Date.now(), shipIt)) return false;
+  const seconds = Math.round((Date.now() - Date.parse(record.at)) / 1000);
+  updateLog.warn(`opened ${seconds}s after starting to install ${record.version}, before it was in place (still ${app.getVersion()}): finishing it`);
+  // The cut-short attempt doesn't count; `finishes` keeps this to MAX_FINISHES per version.
+  const finishes = (record.finishes ?? 0) + 1;
+  installRecord.write({ ...record, attempts: (record.attempts ?? 1) - 1, finishes });
+  finishing = { record: { ...record, finishes }, timer: setTimeout(() => stopFinishingInstall("timed out"), FINISH_INSTALL_TIMEOUT_MS) };
+  return true;
+}
+
+function stopFinishingInstall(reason) {
+  if (!finishing) return;
+  clearTimeout(finishing.timer);
+  updateLog.warn(`couldn't finish installing ${finishing.record.version}: ${reason}`);
+  installRecord.write(finishing.record);
+  finishing = null;
+  checkLastInstall();
+  showWindow();
+}
 
 /*
   The last launch's "Restart to Update" (or a quit with one waiting), checked
@@ -1022,7 +1064,7 @@ function checkLastInstall() {
     installRecord.clear();
     return;
   }
-  const attempts = record.attempts ?? 1;
+  const attempts = Math.max(1, record.attempts ?? 1);
   const givingUp = attempts >= MAX_INSTALL_ATTEMPTS;
   if (givingUp) updateFailed = record.version;
   if (record.reported) return;
@@ -1032,7 +1074,7 @@ function checkLastInstall() {
   errors.report({
     kind: "error",
     message: `Update didn't install (try ${attempts} of ${MAX_INSTALL_ATTEMPTS}): ${detail}`,
-    stack: updates.logTail(shipItLog()) ?? "ShipIt_stderr.log: none",
+    stack: updates.shipItSince(updates.logTail(shipItLog()), record.at) ?? "ShipIt_stderr.log: none",
     route: "Updates",
   });
   installRecord.write({ ...record, reported: true });
@@ -1061,8 +1103,9 @@ function rememberInstall() {
   if (!updateReady || installRemembered) return;
   installRemembered = true;
   const previous = installRecord.read();
-  const attempts = previous?.version === updateReady ? (previous.attempts ?? 1) + 1 : 1;
-  installRecord.write({ version: updateReady, from: app.getVersion(), at: new Date().toISOString(), attempts });
+  const same = previous?.version === updateReady;
+  const attempts = same ? (previous.attempts ?? 1) + 1 : 1;
+  installRecord.write({ version: updateReady, from: app.getVersion(), at: new Date().toISOString(), attempts, ...(same && previous.finishes ? { finishes: previous.finishes } : {}) });
   updateLog.info(`installing ${updateReady} over ${app.getVersion()} (try ${attempts})`);
 }
 
@@ -1078,7 +1121,7 @@ function configureUpdates() {
     autoUpdater.channel = "preview";
   }
   autoUpdater.logger = updateLog;
-  checkLastInstall();
+  if (!finishing) checkLastInstall();
   // Run from the disk image or Downloads, Squirrel can't replace the app
   // ("Cannot update while running on a read-only volume"): don't look until
   // it's been moved to Applications (offerMoveToApplications below).
@@ -1106,6 +1149,7 @@ function configureUpdates() {
     const version = updatePreparing;
     updatePreparing = null;
     downloadingUpdate = false;
+    stopFinishingInstall(message);
     if (!version) return;
     // The next regular check prepares it again.
     errors.report({
@@ -1118,8 +1162,9 @@ function configureUpdates() {
   autoUpdater.on("error", (error) => {
     downloadingUpdate = false;
     updateLog.error(error?.message ?? String(error));
+    stopFinishingInstall(error?.message ?? String(error));
   });
-  setTimeout(() => void checkForUpdates(false), 10 * 1000);
+  setTimeout(() => void checkForUpdates(false), finishing ? 0 : 10 * 1000);
   setInterval(() => void checkForUpdates(false), UPDATE_CHECK_INTERVAL_MS);
   powerMonitor.on("resume", checkForUpdatesSoon);
 }
@@ -1159,6 +1204,8 @@ async function checkForUpdates(fromMenu, isRetry = false) {
       updateLog.info(`latest is ${latest}${updateReady ? ` (${updateReady} is ready)` : ""}; downloading it`);
       downloadingUpdate = true;
       watchDownload(autoUpdater.downloadUpdate(), isRetry);
+    } else if (!downloadingUpdate) {
+      stopFinishingInstall(`nothing to download (latest ${latest})`);
     }
     if (!fromMenu) return;
     void dialog.showMessageBox({
@@ -1179,6 +1226,7 @@ async function checkForUpdates(fromMenu, isRetry = false) {
       });
     }
     console.error("[update] check failed", error?.message ?? error);
+    stopFinishingInstall(`check failed: ${error?.message ?? error}`);
     if (!fromMenu && !isRetry) retryUpdateCheckOnce(error);
   }
 }
@@ -1403,7 +1451,9 @@ app.whenReady().then(async () => {
   createTray();
 
   const openedAtLogin = app.getLoginItemSettings().wasOpenedAtLogin;
-  createWindow({ show: !openedAtLogin });
+  // Opened while an update was still installing: no window, finish it first.
+  const finishingInstall = startFinishingInstall();
+  createWindow({ show: !openedAtLogin && !finishingInstall });
   windowHasStarted();
   // Signed in from before (or from 1.x)? Start listening even with the window hidden.
   const user = await site.getSession();

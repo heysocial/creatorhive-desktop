@@ -107,6 +107,61 @@ function installOutcome(record, currentVersion) {
   return isNewer(record.version, currentVersion) ? "failed" : "installed";
 }
 
+/*
+  Admin → Bugs 3a86769a (Dec 3, Mykel on 2.0.80, Kiely on 2.0.77): "still
+  2.0.80 after installing 2.0.81". ShipIt's own log on Mykel's Mac:
+
+    13:14:25.973 Beginning installation            (2.0.80 had quit)
+    13:14:27.866 Aborting update attempt because there are 1 running
+                 instances of the target app
+    13:14:27.867 Installation cancelled: App Still Running Error
+
+  and 2.0.80 reported the failure at 13:14:29. Between quitting and the new
+  version opening, ShipIt copies and checks the update (about 2 seconds),
+  and if the app is opened again in that time (the Dock, Spotlight, a
+  notification; closing the window quits when "keep running" is off) it
+  cancels the install and leaves the old version running. The "Installation
+  completed successfully" in the report was that morning's install, still in
+  the log's tail.
+
+  Opened like that, the app now finishes the install itself: the update is
+  still downloaded, so Squirrel stages it again in seconds and the app
+  restarts into it. Only shortly after the attempt, at most MAX_FINISHES
+  times per version (a member who opened it too soon once may do it again
+  while it restarts), and never when ShipIt itself failed to install it.
+*/
+const FINISH_INSTALL_WITHIN_MS = 10 * 60 * 1000;
+const MAX_FINISHES = 2;
+const SHIPIT_FAILED = /Installation error|Too many attempts|no longer exists, aborting/;
+
+/**
+ * At launch: the last install was cut short by opening the app too soon, and
+ * this launch should finish it. `shipItLog`: ShipIt's lines since the attempt.
+ */
+function interruptedInstall(record, currentVersion, now = Date.now(), shipItLog = null) {
+  if (installOutcome(record, currentVersion) !== "failed") return false;
+  if (record.reported || (record.finishes ?? 0) >= MAX_FINISHES) return false;
+  if (shipItLog && SHIPIT_FAILED.test(shipItLog)) return false;
+  const at = Date.parse(record.at);
+  return Number.isFinite(at) && now - at >= -60 * 1000 && now - at < FINISH_INSTALL_WITHIN_MS;
+}
+
+/**
+ * ShipIt's log from `sinceIso` on (its lines carry this Mac's local time), so
+ * a report shows what happened to this install, not an older one's success.
+ */
+function shipItSince(text, sinceIso) {
+  if (!text) return null;
+  const since = Date.parse(sinceIso);
+  if (!Number.isFinite(since)) return text;
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => {
+    const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)(?:\.(\d+))?/.exec(line);
+    return m && new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +(m[7] ?? 0)) >= since - 60 * 1000;
+  });
+  return start === -1 ? `nothing since ${sinceIso}: ShipIt never started on this install` : lines.slice(start).join("\n");
+}
+
 /** A logger electron-updater can use (info/warn/error/debug), appending to `fileOf()`, kept under LOG_MAX_BYTES. */
 function fileLogger(fileOf, alsoConsole = true) {
   let ready = false;
@@ -191,4 +246,4 @@ function bundleInfo(exePath) {
   return { bundle, writable };
 }
 
-module.exports = { parse, compare, isNewer, versionToFetch, logTail, createInstallRecord, installOutcome, fileLogger, bundleInfo };
+module.exports = { parse, compare, isNewer, versionToFetch, logTail, createInstallRecord, installOutcome, interruptedInstall, shipItSince, fileLogger, bundleInfo };
