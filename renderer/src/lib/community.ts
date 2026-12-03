@@ -626,5 +626,28 @@ export function useChannelMembers(channelId: string | null) {
   });
 }
 
+/*
+  The @ lists (Simon, Dec 3 2026): only people with a name and a photo who
+  finished onboarding and have signed in. The server picks them (`for=mention`);
+  the Members page and a channel's member list stay complete.
+*/
+export function useMentionMembers(enabled = true) {
+  return useQuery({
+    queryKey: ["members", "mention"],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await api<{ members: Member[] }>("/api/members?for=mention")).members,
+  });
+}
+
+export function useChannelMentionMembers(channelId: string | null) {
+  return useQuery({
+    queryKey: ["channel-members", channelId, "mention"],
+    enabled: Boolean(channelId),
+    staleTime: 5 * 60_000,
+    queryFn: async () => api<{ members: Member[] }>(`/api/channels/${channelId}/members?for=mention`),
+  });
+}
+
 /** Staff first, the way the website orders them. */
 export const roleLabel = (role: string) => (role === "owner" ? "Owner" : role === "team" ? "Team" : "");

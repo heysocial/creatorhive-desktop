@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ch, type SessionUser } from "../../lib/bridge";
 import { ADMINS_ONLY_TEXT, api, ApiError, keys, queryClient, rateLimitMessage, useChannels, useBrandConversations, useConversations, type Conversation as Convo, type Workspace } from "../../lib/api";
 import {
-  addMessage, retryVideoSend, sendVideoJobs, uploadVideo, watchVideos, deleteMessage, editMessage, flatten, markRead, removeMessage, sendMessage, toggleReaction, patchMessage, useChannelMembers, useHsMembers, useMembers, useMessages, useReplies,
+  addMessage, retryVideoSend, sendVideoJobs, uploadVideo, watchVideos, deleteMessage, editMessage, flatten, markRead, removeMessage, sendMessage, toggleReaction, patchMessage, useChannelMentionMembers, useHsMembers, useMentionMembers, useMessages, useReplies,
   type Author, type Message, type Thread,
 } from "../../lib/community";
 import { dayLabel } from "../../lib/format";
@@ -244,8 +244,8 @@ function useDmSearch(conversation: Convo | undefined, enabled: boolean) {
 function useMentionSearch(where: Thread, workspace: Workspace) {
   // Hey Social Inc. offers everyone in the workspace, in channels and DMs alike, as Slack does.
   const heySocial = workspace === "heysocial";
-  const channelMembers = useChannelMembers(where.kind === "channel" && !heySocial ? where.id : null).data?.members;
-  const everyone = useMembers(where.kind === "channel" && !heySocial).data;
+  const channelMembers = useChannelMentionMembers(where.kind === "channel" && !heySocial ? where.id : null).data?.members;
+  const everyone = useMentionMembers(where.kind === "channel" && !heySocial).data;
   const workspaceMembers = useHsMembers(heySocial).data;
   return useCallback((query: string): MentionCandidate[] => {
     const pool = heySocial ? workspaceMembers ?? [] : channelMembers?.length ? channelMembers : everyone ?? [];

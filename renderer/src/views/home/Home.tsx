@@ -15,7 +15,7 @@ import { nav } from "../../lib/nav";
 import { Avatar } from "../../lib/ui";
 import { Badge } from "../messages/MessageRow";
 import { useMentionPicker } from "../messages/MentionPicker";
-import { localPosters, useMembers } from "../../lib/community";
+import { localPosters, useMentionMembers } from "../../lib/community";
 import {
   cancelPostVideo, clearPostDraft, loadPostDraft, postVideoMime, releasePostVideo, repickPostVideo, restorePostVideo, retryPostVideo, savePostDraft, startPostVideo, usePostVideo,
   type PostVideo as PostVideoState,
@@ -743,8 +743,8 @@ export function PostSheet({ postId, commentId, user, onClose }: { postId: string
   const readOnly = post.data ? !feedAccess.canWrite(post.data.filterTag) : false;
   const body = useRef<HTMLDivElement>(null);
 
-  // The @ list: everyone in CreatorHive but me, as channels offer.
-  const members = useMembers().data;
+  // The @ list: everyone in CreatorHive but me, as channels offer (only people with a name and photo, onboarded, signed in).
+  const members = useMentionMembers().data;
   const searchPeople = useCallback((query: string) => {
     const q = query.toLowerCase();
     return (members ?? [])
