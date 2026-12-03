@@ -217,7 +217,7 @@ node -e '
       fs.createReadStream(file).pipe(res);
     });
   }).listen(Number(port), "127.0.0.1");
-' "$WORK/feed" "$PORT" > "$WORK/feed.log" 2>&1 &
+' "$WORK/feed" "$PORT" > "$WORK/feed-server.log" 2>&1 &
 FEED_PID=$!
 LATEST=$VERSION
 start "$WORK/old/mac-arm64/$NAME" banner
