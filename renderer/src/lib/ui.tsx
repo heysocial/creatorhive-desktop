@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
 const COLORS = ["#5B5BD6", "#1F8A70", "#C2334D", "#7E3AF2", "#C2571A", "#B4461E", "#4F46E5", "#0E7490", "#BE185D", "#3F6212", "#9333EA", "#B45309", "#0F766E", "#DB2777", "#475569", "#2563EB"];
 
@@ -21,6 +21,9 @@ export function Avatar({ name, src, size = 32, radius = "50%", online = false, p
   presence?: string | null;
   seed?: string;
 }) {
+  // A photo that no longer loads (an old Slack person's, Dec 2026) shows the initials instead.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  if (src && failedSrc === src) src = null;
   const state = presence === "online" || online ? "online" : presence === "away" || presence === "dnd" ? "away" : presence ? "offline" : null;
   // Slack's size: about a third of the avatar, never bigger than 10px.
   const dot = Math.round(Math.min(10, Math.max(6, size * 0.3)));
@@ -33,7 +36,7 @@ export function Avatar({ name, src, size = 32, radius = "50%", online = false, p
   };
   return (
     <span className="av" style={style} aria-hidden>
-      {src ? <img src={src} alt="" loading="lazy" /> : initials(name)}
+      {src ? <img src={src} alt="" loading="lazy" onError={() => setFailedSrc(src ?? null)} /> : initials(name)}
       {state ? <span className={`presence ${state}`} style={{ width: dot, height: dot, right: -dot / 4, bottom: -dot / 4 }} /> : null}
     </span>
   );

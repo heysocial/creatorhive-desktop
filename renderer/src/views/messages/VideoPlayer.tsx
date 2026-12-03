@@ -12,6 +12,8 @@ const duration = (s: number | null) => (s ? `${Math.floor(s / 60)}:${String(Math
 */
 export function VideoPlayer({ video }: { video: VideoAttachment }) {
   const [playing, setPlaying] = useState(false);
+  // An old Slack video whose file is gone (its poster and MP4 went together, Dec 2026) says so, not a black box.
+  const [gone, setGone] = useState(false);
   const element = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -41,7 +43,7 @@ export function VideoPlayer({ video }: { video: VideoAttachment }) {
     };
   }, [playing, video.hlsUrl, video.playback]);
 
-  if (video.unavailable || video.status === "error") {
+  if (gone || video.unavailable || video.status === "error") {
     return <div className="video unavailable"><VideoOff />Video unavailable</div>;
   }
   if (video.status === "processing") {
@@ -55,12 +57,15 @@ export function VideoPlayer({ video }: { video: VideoAttachment }) {
     );
   }
   if (playing && video.hlsUrl) {
-    return <div className="video"><video ref={element} controls playsInline poster={video.thumbnailUrl ?? undefined} /></div>;
+    return <div className="video"><video ref={element} controls playsInline poster={video.thumbnailUrl ?? undefined} onError={() => { if (video.playback === "file") setGone(true); }} /></div>;
   }
   return (
     <button className="video" onClick={() => (video.hlsUrl ? setPlaying(true) : ch.app.openExternal(video.embedUrl))} title={video.fileName}>
       {localPosters.get(video.uid) ? <img src={localPosters.get(video.uid)} alt="" /> : null}
-      {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /> : null}
+      {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" onError={(e) => {
+        if (video.playback === "file") setGone(true);
+        else (e.currentTarget as HTMLImageElement).style.display = "none";
+      }} /> : null}
       <span className="play"><Play /></span>
       {video.durationSeconds ? <span className="dur">{duration(video.durationSeconds)}</span> : null}
     </button>

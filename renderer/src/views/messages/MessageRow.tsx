@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { Headphones, Bookmark, BookmarkCheck, FileText, MessageSquareText, MoreHorizontal, Pin, Play, Reply, SmilePlus, TriangleAlert } from "lucide-react";
+import { Headphones, Bookmark, ImageOff, BookmarkCheck, FileText, MessageSquareText, MoreHorizontal, Pin, Play, Reply, SmilePlus, TriangleAlert } from "lucide-react";
 import { ch } from "../../lib/bridge";
 import type { Message, Reactions, VideoAttachment } from "../../lib/community";
 import { bytes, clock } from "../../lib/format";
@@ -69,6 +69,13 @@ function fileNameFromUrl(url: string) {
   }
 }
 
+/** A message photo; one whose file is gone shows "Image unavailable", not Chromium's broken-image icon. */
+function MessageImage({ url, name }: { url: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="img-gone"><ImageOff />Image unavailable</span>;
+  return <img src={url} alt={name} loading="lazy" draggable={false} onError={() => setFailed(true)} />;
+}
+
 function Media({ message }: { message: Message }) {
   const attachments = message.attachments?.length
     ? message.attachments
@@ -91,7 +98,7 @@ function Media({ message }: { message: Message }) {
                 if (choice === "save") void ch.files.save(image.url, image.name);
                 if (choice === "copy") void navigator.clipboard.writeText(image.url);
               }}>
-              <img src={image.url} alt={image.name} loading="lazy" draggable={false} />
+              <MessageImage url={image.url} name={image.name} />
             </button>
           ))}
         </div>
@@ -242,7 +249,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, actions, 
 export function PosterOnly({ video }: { video: VideoAttachment }) {
   return (
     <span className="poster">
-      {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" /> : null}
+      {video.thumbnailUrl ? <img src={video.thumbnailUrl} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} /> : null}
       <Play />
     </span>
   );
