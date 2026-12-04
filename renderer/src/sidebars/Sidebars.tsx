@@ -104,8 +104,26 @@ function ChannelList({ workspace, isOwner = false }: { workspace: Workspace; isO
   const channels = useMemo(() => {
     const welcomeFirst = Boolean(data?.[0]?.isWelcome);
     const pinned = (c: Channel) => Number(welcomeFirst && Boolean(c.isWelcome));
-    return soonLast((data ?? []).filter((c) => c.joined || !c.isPrivate).sort((a, b) => pinned(b) - pinned(a) || channelName(a.name).localeCompare(channelName(b.name))), (c) => c, data);
-  }, [data]);
+    // CreatorHive: only the channels you're in (or locked coming-soon ones); the open ones you left wait under More channels.
+    const mine = (c: Channel) => workspace === "creatorhive" ? c.joined || Boolean(c.comingSoon) : c.joined || !c.isPrivate;
+    return soonLast((data ?? []).filter(mine).sort((a, b) => pinned(b) - pinned(a) || channelName(a.name).localeCompare(channelName(b.name))), (c) => c, data);
+  }, [data, workspace]);
+  /*
+    "More channels" (Dec 3 2026, as on the phones and the website): an open channel you're not in — you left it on any
+    device, or never joined — with Join. Before, the Mac listed every open channel, so leaving on the iPhone showed
+    nothing here.
+  */
+  const more = useMemo(() => workspace === "creatorhive"
+    ? (data ?? []).filter((c) => !c.joined && !c.isPrivate && !c.comingSoon).sort((a, b) => channelName(a.name).localeCompare(channelName(b.name)))
+    : [], [data, workspace]);
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+  async function join(channel: Channel) {
+    setJoiningId(channel.id);
+    await api(`/api/channels/${channel.id}/members`, { method: "POST" }).catch(() => null);
+    await queryClient.invalidateQueries({ queryKey: keys.channels("creatorhive") });
+    setJoiningId(null);
+    nav.open({ kind: "channel", id: channel.id });
+  }
   // Rename channel (Nov 19 2026): the owner, CreatorHive's community channels, never a brand's; the server checks again.
   const canRename = isOwner && workspace === "creatorhive";
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -122,6 +140,13 @@ function ChannelList({ workspace, isOwner = false }: { workspace: Workspace; isO
           count={channel.comingSoonLocked ? 0 : channel.mentionCount} unread={!channel.comingSoonLocked && channel.unreadCount > 0}
           extraMenu={canRename && !channel.brand ? [{ type: "separator" }, { id: "rename", label: "Rename channel…" }] : undefined}
           onMenu={canRename && !channel.brand ? (id) => { if (id === "rename") setRenaming(channel); } : undefined} />
+      ))}
+      {more.length > 0 ? <div className="sb-more-label">More channels</div> : null}
+      {more.map((channel) => (
+        <div key={channel.id} className="sb-more-row">
+          <button className="sb-item faint-row" onClick={() => nav.open({ kind: "channel", id: channel.id })}><Hash />{channelName(channel.name)}</button>
+          <button className="btn" disabled={joiningId !== null} onClick={() => void join(channel)}>{joiningId === channel.id ? "Joining…" : "Join"}</button>
+        </div>
       ))}
       {renaming ? <RenameChannel channel={renaming} workspace="creatorhive" onClose={() => setRenaming(null)} /> : null}
     </SidebarSection>
