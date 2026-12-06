@@ -74,6 +74,30 @@ if [[ -n "$APP" ]]; then
     <(npx --no-install asar list "$APP/Contents/Resources/app.asar" | sed 's|^/||' | sort -u) \
     | grep -vxE 'node_modules/(react|react-dom|scheduler)' || true)
   [[ -z "$missing" ]] || stop "app.asar is missing packages (is node_modules a symlink?): $(print -r -- "$missing" | head -5 | tr '\n' ' ')"
+  # The zip is what every installed app updates from (Squirrel unpacks it
+  # with ditto, and ShipIt refuses it if any signature inside doesn't hold:
+  # Admin → Bugs 3a86769a, "Electron Framework ... invalid signature"). Check
+  # it as members get it: unpacked with ditto, every architecture's signature
+  # strictly valid, notarized, and file for file the app in the .dmg.
+  check=$(mktemp -d "${TMPDIR:-/tmp}/creatorhive-zip.XXXXXX")
+  ditto -x -k "dist/$ZIP" "$check/zip" || stop "dist/$ZIP doesn't unpack with ditto"
+  zipped=$(print -r "$check"/zip/*.app(N[1]))
+  [[ -n "$zipped" ]] || stop "dist/$ZIP holds no app"
+  codesign --verify --deep --strict --all-architectures "$zipped" 2> "$check/codesign.txt" \
+    || stop "the app in dist/$ZIP fails its signature check: $(head -3 "$check/codesign.txt")"
+  spctl -a -t exec "$zipped" 2>/dev/null || stop "the app in dist/$ZIP isn't accepted by Gatekeeper (not notarized?)"
+  listing() { (cd "$1" && find . \( -type f -o -type l \) | sort | while IFS= read -r f; do
+    if [[ -L "$f" ]]; then print -r -- "L $f $(readlink "$f")"; else print -r -- "F $f $(shasum -a 256 < "$f" | cut -c1-64)"; fi
+  done); }
+  mkdir -p "$check/dmg"
+  hdiutil attach -nobrowse -readonly -mountpoint "$check/dmg" "dist/$DMG" > /dev/null || stop "dist/$DMG doesn't mount"
+  in_dmg=$(print -r "$check"/dmg/*.app(N[1]))
+  [[ -n "$in_dmg" ]] && listing "$in_dmg" > "$check/dmg.txt"
+  hdiutil detach -quiet "$check/dmg" || true
+  listing "$zipped" > "$check/zip.txt"
+  cmp -s "$check/zip.txt" "$check/dmg.txt" || stop "the app in dist/$ZIP isn't the one in dist/$DMG: $(diff "$check/zip.txt" "$check/dmg.txt" | head -3 | tr '\n' ' ')"
+  rm -rf "$check"
+  say "dist/$ZIP: unpacks with ditto, signature valid for every architecture, notarized, same app as the .dmg"
   # Never publish an app that hasn't been opened: it must launch, check the
   # feed, and show the update banner (scripts/smoke-test.sh). No way around it.
   scripts/smoke-test.sh $( (( PREVIEW )) && echo --preview) || stop "the smoke test failed: not publishing"
