@@ -11,7 +11,7 @@ import { openDealForm } from "./DealForm";
 import { openExport } from "./Export";
 
 type Range = "7d" | "30d" | "90d" | "1y" | "all";
-interface Figure { value: number; count?: number; previous?: number | null; dealIds?: string[] }
+interface Figure { value: number; count?: number; previous?: number | null; dealIds?: string[]; /** What an average divides (servers from Dec 8 2026). */ total?: number }
 interface Breakdown { key: string; label: string; amount: number; count: number; dealIds: string[] }
 /* `collected`: what it brought in over the range — for a retainer, its payments, not one payment's `amount`. Older servers leave it out. */
 interface DashDeal { id: string; brandName: string; amount: number; status: DealStatus; paidAt: string | null; collected?: number }
@@ -20,7 +20,7 @@ interface Dash {
   rangeLabel: string;
   /* closedUnpaid: Closed – Unpaid deals closed in the range, in no other figure; `declined` is that reason's share. Older servers leave it out.
      closedNotContracted: Closed – Not contracted ("Fell through"), its own figure, never added to closedUnpaid. Older servers leave it out. */
-  headline: { collected: Figure; moneyInPlay: Figure; potential: Figure; totalDeals: Figure; averageDeal: Figure; closedUnpaid?: Figure & { declined?: number }; closedNotContracted?: Figure };
+  headline: { collected: Figure; moneyInPlay: Figure; potential: Figure; totalDeals: Figure; averageDeal: Figure; averageCollected?: Figure; closedUnpaid?: Figure & { declined?: number }; closedNotContracted?: Figure };
   /* `out`: money out that day (that month for All Time), in dollars with cents. Older servers leave it out. */
   trend: { date: string; label: string; amount: number; count: number; out?: number }[];
   revenueBySource: Breakdown[];
@@ -288,9 +288,16 @@ export function Dashboard({ fixedRange }: { fixedRange?: Range } = {}) {
                 <button onClick={() => setDrill({ title: "Total deals", figure: String(d.headline.totalDeals.value), ids: d.headline.totalDeals.dealIds ?? [] })}>
                   <span className="muted">Total deals</span><b>{d.headline.totalDeals.value}</b><small className="muted">Added {when}</small>
                 </button>
+                {/* Avg deal size: the deals' total value ÷ the deals Total deals counts (Dec 8 2026). */}
                 <button onClick={() => setDrill({ title: "Avg deal size", figure: money(d.headline.averageDeal.value), ids: d.headline.averageDeal.dealIds ?? d.headline.totalDeals.dealIds ?? [] })}>
-                  <span className="muted">Avg deal size</span><b>{money(d.headline.averageDeal.value)}</b><small className="muted">{d.range === "all" ? "Across every deal" : `Across the deals added ${when}`}</small>
+                  <span className="muted">Avg deal size</span><b>{money(d.headline.averageDeal.value)}</b><small className="muted">Deal value ÷ {plural(d.headline.totalDeals.value, "deal")} added {when}</small>
                 </button>
+                {/* Avg collected per deal: Collected ÷ the deals paid in the range (from servers that send it). */}
+                {d.headline.averageCollected ? (
+                  <button onClick={() => setDrill({ title: "Avg collected per deal", figure: money(d.headline.averageCollected!.value), ids: d.headline.averageCollected!.dealIds ?? [] })}>
+                    <span className="muted">Avg collected per deal</span><b>{money(d.headline.averageCollected.value)}</b><small className="muted">Collected ÷ {plural(d.headline.averageCollected.count ?? 0, "deal")} paid {when}</small>
+                  </button>
+                ) : null}
               </div>
               {/* Expected money that didn't pay out, by the day each deal closed; shown only when there is some. */}
               {unpaid && unpaid.value > 0 ? (
