@@ -48,8 +48,10 @@ export function Rail({ user }: { user: SessionUser }) {
   const canAdmin = adminPages(admin).length > 0;
   const openReports = useOpenReports(Boolean(admin?.tabs.includes("moderation"))).data ?? 0;
   const supportUnread = useSupportUnread(Boolean(admin?.tabs.includes("support"))).data ?? 0;
-  // The video editing board: the owner and the editors only (the API answers 404 to everyone else).
-  const edits = useVideoEditsBoard().data;
+  // The video editing board: the editors only (the API answers 404 to everyone else). The owner opens it from
+  // the website's Command Center → Weekend Starter video editing instead (Simon, Dec 8 2026).
+  const board = useVideoEditsBoard().data;
+  const edits = user.role === "owner" ? undefined : board;
   const editsWaiting = edits ? edits.counts.submitted + edits.counts.in_editing : 0;
 
   async function meMenu() {

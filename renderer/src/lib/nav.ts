@@ -54,7 +54,7 @@ export interface Location {
 export const SECTIONS: Record<WorkspaceKey, Section[]> = {
   // Admin only shows on the rail for people the website lets in (Rail.tsx).
   // CreatorHive's Activity lives in the sidebar (Activity and Threads rows), not on the rail.
-  // "Video editing" only shows for the owner and the editors (Rail.tsx).
+  // "Video editing" only shows for the editors (Rail.tsx); the owner has it in the website's Command Center.
   ch: ["home", "dms", "hub", "learn", "edits", "admin"],
   hs: ["home", "dms", "activity", "later"],
 };
