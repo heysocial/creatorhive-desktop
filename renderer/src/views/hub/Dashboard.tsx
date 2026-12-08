@@ -44,11 +44,13 @@ interface Dash {
 
 const RANGES: { id: Range; label: string }[] = [{ id: "7d", label: "7D" }, { id: "30d", label: "30D" }, { id: "90d", label: "90D" }, { id: "1y", label: "1Y" }, { id: "all", label: "All" }];
 
-interface Drill { title: string; figure: string; ids: string[] }
+/** `collected`: Collected's deals, each at what it brought in over the range, not its deal amount (a retainer's is one payment). */
+interface Drill { title: string; figure: string; ids: string[]; collected?: boolean }
 
 function DrillDialog({ drill, deals, onClose }: { drill: Drill; deals: DashDeal[]; onClose: () => void }) {
   const byId = new Map(deals.map((d) => [d.id, d]));
-  const list = drill.ids.map((id) => byId.get(id)).filter(Boolean) as DashDeal[];
+  const list = (drill.ids.map((id) => byId.get(id)).filter(Boolean) as DashDeal[])
+    .map((d) => (drill.collected ? { ...d, amount: d.collected ?? d.amount } : d));
   const groups = DEAL_STATUSES.map((s) => ({ status: s, deals: list.filter((d) => d.status === s) })).filter((g) => g.deals.length);
   return (
     <Modal title={<span>{drill.title} <span className="muted" style={{ fontWeight: 500 }}>{drill.figure} · {plural(list.length, "deal")}</span></span>} onClose={onClose} width={520}>
@@ -267,7 +269,7 @@ export function Dashboard({ fixedRange }: { fixedRange?: Range } = {}) {
           <div className="dash-main scroll">
             <div className="card dash-hero">
               <div className="dh-top">
-                <button className="dh-fig" onClick={() => setDrill({ title: "Collected", figure: money(d.headline.collected.value), ids: d.headline.collected.dealIds ?? [] })}>
+                <button className="dh-fig" onClick={() => setDrill({ title: "Collected", figure: money(d.headline.collected.value), ids: d.headline.collected.dealIds ?? [], collected: true })}>
                   <span className="muted">Collected</span>
                   <span><b>{money(d.headline.collected.value)}</b></span>
                   <span className="muted">{plural(d.headline.collected.count ?? 0, "payout")} {when}</span>
@@ -294,7 +296,7 @@ export function Dashboard({ fixedRange }: { fixedRange?: Range } = {}) {
                 </button>
                 {/* Avg collected per deal: Collected ÷ the deals paid in the range (from servers that send it). */}
                 {d.headline.averageCollected ? (
-                  <button onClick={() => setDrill({ title: "Avg collected per deal", figure: money(d.headline.averageCollected!.value), ids: d.headline.averageCollected!.dealIds ?? [] })}>
+                  <button onClick={() => setDrill({ title: "Avg collected per deal", figure: money(d.headline.averageCollected!.value), ids: d.headline.averageCollected!.dealIds ?? [], collected: true })}>
                     <span className="muted">Avg collected per deal</span><b>{money(d.headline.averageCollected.value)}</b><small className="muted">Collected ÷ {plural(d.headline.averageCollected.count ?? 0, "deal")} paid {when}</small>
                   </button>
                 ) : null}
