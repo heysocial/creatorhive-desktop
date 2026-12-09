@@ -69,7 +69,7 @@ img { -webkit-user-drag: none; }
 /* ---------- Window grid ---------- */
 .app {
   height: 100%; display: grid; grid-template-rows: 46px 1fr;
-  grid-template-columns: 76px var(--sidebar-w, 268px) 1fr; position: relative; background: var(--tint);
+  grid-template-columns: var(--rail-w, 76px) var(--sidebar-w, 268px) 1fr; position: relative; background: var(--tint);
   transition: grid-template-columns .18s ease;
 }
 .app.resizing { transition: none; cursor: col-resize; user-select: none; }
@@ -122,6 +122,61 @@ img { -webkit-user-drag: none; }
 .rlock { position: absolute; right: 2px; bottom: 1px; width: 15px; height: 15px; border-radius: 5px; display: grid; place-items: center; background: var(--card); color: var(--ink-3); box-shadow: 0 0 0 1px var(--line-strong); }
 .ritem .rlock svg { width: 9px; height: 9px; stroke-width: 2.6; }
 .rail .me { margin-top: auto; position: relative; border-radius: 10px; }
+.gs-ws { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+
+/* ---------- CreatorHive's grouped sidebar (the website's, Dec 9 2026) ---------- */
+.rail.gs { align-items: stretch; gap: 0; padding: 6px 10px 12px 12px; overflow: hidden; }
+.gs .gs-ws { flex-direction: row; gap: 10px; padding: 0 2px 10px; }
+.gs .gs-ws .ws { margin-bottom: 0; }
+.gs-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 2px 4px 8px; scrollbar-width: none; }
+.gs-scroll::-webkit-scrollbar { display: none; }
+.gs-group { display: flex; flex-direction: column; gap: 2px; }
+.gs-group + .gs-group { margin-top: 8px; }
+.gs-heading { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 10px; border-radius: 8px; color: var(--ink-3); font-size: 12.5px; font-weight: 600; text-align: left; }
+.gs-heading:hover { color: var(--ink); background: var(--sel); }
+.gs-heading > span:first-child { flex: 1; }
+.gs-chevron { width: 13px; height: 13px; stroke-width: 2.2; transition: transform .16s ease; }
+.gs-chevron.closed { transform: rotate(-90deg); }
+.gs-item { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 38px; padding: 0 10px; border-radius: 12px; color: var(--ink-2); font-size: 14px; font-weight: 500; text-align: left; flex: none; transition: background .12s ease, color .12s ease; }
+.gs-item:hover { background: var(--sel); color: var(--ink); }
+.gs-ib { position: relative; display: grid; place-items: center; width: 20px; height: 20px; flex: none; }
+.gs-ib > svg { width: 19px; height: 19px; stroke-width: 1.8; color: var(--ink-3); }
+.gs-item:hover .gs-ib > svg { color: var(--ink); }
+.gs-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-item.on { background: var(--honey); color: var(--on-honey); font-weight: 650; box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 6px 16px -8px rgba(204,153,0,.65); }
+.gs-item.on .gs-ib > svg { color: var(--on-honey); }
+.gs-item.locked { color: var(--ink-4); }
+.gs-item.locked .gs-ib > svg { opacity: .6; }
+.gs-end { width: 14px; height: 14px; color: var(--ink-4); flex: none; }
+.gs-meta { font-size: 11px; font-weight: 600; color: var(--ink-4); }
+.gs-item .badge { flex: none; }
+.gs-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--honey); box-shadow: 0 0 0 2px var(--card-2); flex: none; }
+.gs-item.on .gs-dot { background: var(--on-honey); }
+.gs-item.quiet { color: var(--ink-3); }
+.gs-foot { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.gs-me { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px; border-radius: 12px; text-align: left; }
+.gs-me:hover { background: var(--sel); }
+.gs-me-av { position: relative; flex: none; display: grid; }
+.gs-me-name { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.gs-me-name strong { font-size: 13.5px; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-me-name span { font-size: 12px; color: var(--ink-3); }
+
+/* Icons only: the same pages, the name on hover. */
+.gs.gs-collapsed { padding: 6px 0 12px; align-items: center; }
+.gs.gs-collapsed .gs-ws { flex-direction: column; gap: 4px; padding: 0 0 6px; }
+.gs.gs-collapsed .gs-ws .ws { margin-bottom: 6px; }
+.gs.gs-collapsed .gs-scroll { margin: 0; padding: 2px 0 8px; align-items: center; }
+.gs.gs-collapsed .gs-group { align-items: center; }
+.gs.gs-collapsed .gs-group + .gs-group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.gs.gs-collapsed .gs-item { justify-content: center; width: 46px; min-height: 42px; padding: 0; }
+.gs.gs-collapsed .gs-label, .gs.gs-collapsed .gs-meta, .gs.gs-collapsed .gs-end, .gs.gs-collapsed .gs-me-name { display: none; }
+.gs.gs-collapsed .gs-item .badge { position: absolute; top: 2px; right: 1px; }
+.gs.gs-collapsed .gs-item .gs-dot { position: absolute; top: 7px; right: 8px; }
+.gs.gs-collapsed .gs-ib .rlock { right: -6px; bottom: -5px; }
+.gs-ib .rlock svg { width: 9px; height: 9px; stroke-width: 2.6; }
+.gs.gs-collapsed .gs-foot { align-items: center; width: 52px; }
+.gs.gs-collapsed .gs-me { justify-content: center; width: auto; padding: 4px; }
+@media (prefers-reduced-motion: reduce) { .gs-item, .gs-chevron { transition: none; } }
 .presence { position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2.5px var(--card-2); }
 
 /* ---------- Sidebar ---------- */
@@ -216,7 +271,7 @@ img { -webkit-user-drag: none; }
 
 /* Update ready: at the foot of the sidebar, clear of the composer. */
 .update-banner {
-  position: absolute; left: 82px; bottom: 12px; z-index: 30; width: min(300px, max(256px, calc(var(--sidebar-w, 268px) - 18px)));
+  position: absolute; left: calc(var(--rail-w, 76px) + 6px); bottom: 12px; z-index: 30; width: min(300px, max(256px, calc(var(--sidebar-w, 268px) - 18px)));
   display: flex; align-items: center; gap: 10px; padding: 9px 8px 9px 12px; border-radius: 12px;
   background: var(--overlay); backdrop-filter: blur(30px); box-shadow: 0 10px 30px rgba(0,0,0,.22), 0 0 0 .5px rgba(0,0,0,.2);
 }

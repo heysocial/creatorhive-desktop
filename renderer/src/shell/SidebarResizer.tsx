@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
   ⇧⌘D or the top-bar button hides it completely. Both are remembered.
 */
 const MIN = 200, MAX = 440, DEFAULT = 268, COLLAPSE_BELOW = 140;
-const RAIL = 76;
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } };
 const clamp = (width: number) => Math.min(MAX, Math.max(MIN, width));
@@ -21,7 +20,7 @@ export function useSidebarLayout() {
   return { open, setOpen, width, setWidth, dragging, setDragging, toggle };
 }
 
-export function SidebarResizer({ layout }: { layout: ReturnType<typeof useSidebarLayout> }) {
+export function SidebarResizer({ layout, rail }: { layout: ReturnType<typeof useSidebarLayout>; rail: number }) {
   const { open, setOpen, width, setWidth, setDragging } = layout;
   const start = useRef<{ x: number; width: number } | null>(null);
 
@@ -50,7 +49,7 @@ export function SidebarResizer({ layout }: { layout: ReturnType<typeof useSideba
   return (
     <div className="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"
       title="Drag to resize · double-click to reset"
-      style={{ left: RAIL + (open ? width : 0) - 4 }}
+      style={{ left: rail + (open ? width : 0) - 4 }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       onDoubleClick={() => { setOpen(true); setWidth(DEFAULT); }} />
   );

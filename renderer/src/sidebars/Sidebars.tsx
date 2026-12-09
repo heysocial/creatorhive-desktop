@@ -1,19 +1,16 @@
 import { useMemo, useState } from "react";
 import { contactLabel, useAreaHidden, useAreaLocked, useHubHidden, useMeAccess, useStarterContacts, type StarterContact } from "../lib/access";
-import { useJobBoardAccess } from "../lib/jobs";
-import { JobBoardSoonItem } from "../views/jobs/JobBoard";
 import {
-  Calendar, ChartNoAxesCombined, Contact, Download, GraduationCap, Hash, House, Kanban,
-  Lightbulb, Lock, Receipt, Search, Sun, Trophy, Users, BookOpen, Briefcase, ExternalLink,
+  ChartNoAxesCombined, Contact, Download, GraduationCap, Hash, House, Kanban,
+  Lightbulb, Lock, Receipt, Search, Sun, BookOpen,
 } from "lucide-react";
 import { api, keys, queryClient, useBrandConversations, useChannels, useConversations, type Channel, type Conversation, type Workspace } from "../lib/api";
-import { ch, type SessionUser } from "../lib/bridge";
+import type { SessionUser } from "../lib/bridge";
 import { commands } from "../lib/commands";
 import { nav, useNav } from "../lib/nav";
 import { Avatar, channelName } from "../lib/ui";
 import { ActivityRows, SidebarHead, SidebarItem, SidebarSection, Skeleton } from "./parts";
 import { useTodayCount } from "../views/home/Today";
-import { useNextEventDay } from "../views/events/Events";
 import { BOARDS, BOARD_LABELS, active, allDeals, total, useDeals } from "../lib/hub";
 import { smartDeals } from "../views/hub/Deals";
 import { openDealForm } from "../views/hub/DealForm";
@@ -209,13 +206,7 @@ function BrandDms() {
 
 function CreatorHiveHome({ isOwner }: { isOwner: boolean }) {
   const today = useTodayCount();
-  const nextEvent = useNextEventDay();
-  const eventsLocked = useAreaLocked("events");
-  const leaderboardLocked = useAreaLocked("leaderboard");
-  const membersLocked = useAreaLocked("members");
-  // The Job board (docs/affiliate-job-board-v2.md): native with its Affiliates section; an agency's
-  // creator without it (Current Commerce) keeps the website's Brands; "Coming soon" while it's locked.
-  const jobBoard = useJobBoardAccess();
+  // Events, Members, Leaderboard and the Job board are under More in the left sidebar (Rail.tsx), as on the website.
   return (
     <>
       <SidebarHead title="CreatorHive" action={() => commands.run("new-message")} />
@@ -223,18 +214,6 @@ function CreatorHiveHome({ isOwner }: { isOwner: boolean }) {
       <div className="sb-scroll">
         <SidebarItem icon={<House />} label="Home" view={{ kind: "feed" }} />
         <SidebarItem icon={<Sun />} label="Today" view={{ kind: "today" }} quietCount={today} honeyCount />
-        <SidebarItem icon={<Calendar />} label="Events" view={{ kind: "events" }} meta={nextEvent} locked={eventsLocked} />
-        <SidebarItem icon={<Trophy />} label="Leaderboard" view={{ kind: "leaderboard" }} locked={leaderboardLocked} />
-        <SidebarItem icon={<Users />} label="Members" view={{ kind: "members" }} locked={membersLocked} />
-        {jobBoard === "native" ? <SidebarItem icon={<Briefcase />} label="Job board" view={{ kind: "jobs" }} /> : null}
-        {jobBoard === "soon" ? <JobBoardSoonItem /> : null}
-        {jobBoard === "website" ? (
-          <button className="sb-item" title="Opens the Job board on the website" onClick={() => ch.app.openSite("/jobs")}>
-            <Briefcase />
-            <span className="label">Job board</span>
-            <ExternalLink className="sb-lock" aria-hidden />
-          </button>
-        ) : null}
         <ChannelList workspace="creatorhive" isOwner={isOwner} />
         <DmList workspace="creatorhive" />
       </div>

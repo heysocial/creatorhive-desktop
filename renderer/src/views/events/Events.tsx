@@ -369,12 +369,4 @@ export function Events({ eventId }: { eventId?: string }) {
 }
 
 /** The sidebar's hint: the weekday of the next event. */
-export function useNextEventDay() {
-  const { all } = useEvents();
-  const next = all.find((e) => new Date(e.endsAt) >= new Date() && new Date(e.startsAt).getTime() - Date.now() < 7 * DAY_MS);
-  if (!next) return undefined;
-  const start = new Date(next.startsAt);
-  return sameDay(start, new Date()) ? clock(start) : start.toLocaleDateString([], { weekday: "short" });
-}
-
 export const openEvent = (id: string) => nav.open({ kind: "events", eventId: id }, "home", "ch");

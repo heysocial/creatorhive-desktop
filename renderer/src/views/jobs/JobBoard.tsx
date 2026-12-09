@@ -3,7 +3,7 @@ import { Briefcase, Building2, Check, ChevronLeft, ExternalLink, FileText, Lock,
 import { api, ApiError, queryClient } from "../../lib/api";
 import { ch, type LocalVideoFile } from "../../lib/bridge";
 import { ago } from "../../lib/format";
-import { nav, useNav } from "../../lib/nav";
+import { nav } from "../../lib/nav";
 import { readClip } from "../../lib/starter";
 import {
   AFFILIATE_JOBS_KEY, CAMPAIGN_VIDEO_ACCEPT, CAMPAIGN_VIDEO_EXT, CAMPAIGN_VIDEO_MAX_BYTES, UPLOAD_PARALLEL,
@@ -23,21 +23,6 @@ import "../../styles/jobs.css";
   then to the affiliate's marketplace. Brands stay on the website for an
   agency's creator; everyone else sees Brands' empty state.
 */
-
-/** "Job board · Coming soon" in the sidebar: the lock, like every other locked row; it opens the Coming soon screen. */
-export function JobBoardSoonItem() {
-  const { current } = useNav();
-  const on = current.ws === "ch" && current.view.kind === "jobs";
-  return (
-    <button className={`sb-item locked ${on ? "on" : ""}`} aria-label="Job board, coming soon" title="Job board · Coming soon"
-      aria-current={on ? "page" : undefined} onClick={() => nav.open({ kind: "jobs" }, "home", "ch")}>
-      <Briefcase />
-      <span className="label">Job board</span>
-      <span className="meta">Coming soon</span>
-      <Lock className="sb-lock jb-soon-lock" aria-hidden />
-    </button>
-  );
-}
 
 function ComingSoon() {
   return (

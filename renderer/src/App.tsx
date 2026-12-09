@@ -9,7 +9,7 @@ import { SignIn } from "./signin/SignIn";
 import { AcceptInvite } from "./signin/AcceptInvite";
 import { TopBar } from "./shell/TopBar";
 import { UpdateBanner } from "./shell/UpdateBanner";
-import { Rail } from "./shell/Rail";
+import { Rail, RAIL_WIDTH, useRailCollapsed } from "./shell/Rail";
 import { SidebarResizer, useSidebarLayout } from "./shell/SidebarResizer";
 import { Sidebar } from "./sidebars/Sidebars";
 import { Main } from "./views/Main";
@@ -264,14 +264,15 @@ function Workspace({ user, info }: { user: SessionUser; info: { version: string;
   }, [overlay]);
 
   const close = useCallback(() => setOverlay(null), []);
+  const railWidth = useRailCollapsed() ? RAIL_WIDTH.collapsed : RAIL_WIDTH.open;
   return (
     <div className={`app ${sidebar.open ? "" : "no-sidebar"} ${sidebar.dragging ? "resizing" : ""} ${fullscreen ? "fullscreen" : ""}`}
-      data-hs-theme={themed} style={{ "--sidebar-w": `${sidebar.open ? sidebar.width : 0}px` } as React.CSSProperties}>
+      data-hs-theme={themed} style={{ "--sidebar-w": `${sidebar.open ? sidebar.width : 0}px`, "--rail-w": `${railWidth}px` } as React.CSSProperties}>
       {themeStyle ? <style>{themeStyle}</style> : null}
       <TopBar preview={info.preview} sidebarOpen={sidebar.open} />
       <Rail user={user} />
       <Sidebar user={user} />
-      <SidebarResizer layout={sidebar} />
+      <SidebarResizer layout={sidebar} rail={railWidth} />
       <Main user={user} />
       {overlay === "quick-open" ? <QuickSwitcher onClose={close} /> : null}
       {overlay === "shortcuts" ? <ShortcutsSheet onClose={close} /> : null}
