@@ -95,10 +95,14 @@ function signInWithGoogle({ onReturn } = {}) {
       const error = url.searchParams.get("error");
       const code = url.searchParams.get("code");
       if (error || !code) {
-        reply(
-          error === "no-account" ? "No CreatorHive account uses that Google email" : "Google sign-in didn't finish",
-          "Go back to CreatorHive to try again or sign in with your email and password.",
-        );
+        if (error === "no-account") {
+          reply(
+            "We couldn't find a CreatorHive account with that email",
+            'If you\'re already a member, sign in with the email you joined with. New here? <a href="https://joincreatorhive.com">Learn how to join</a>.',
+          );
+        } else {
+          reply("Google sign-in didn't finish", "Go back to CreatorHive to try again or sign in with your email and password.");
+        }
         attempt.finish({ ok: false, error: error === "no-account" ? "no-account" : "failed" });
         return;
       }

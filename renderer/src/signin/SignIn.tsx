@@ -8,10 +8,13 @@ const MESSAGES: Record<string, string> = {
   temp_password_expired: "Your temporary password has expired. Click “Forgot password?” and we’ll email you a link to choose your own.",
   offline: "Can't reach CreatorHive. Check your internet connection and try again.",
   missing: "Enter your email and password.",
-  "no-account": "No CreatorHive account uses that Google email. Sign in with your email and password.",
+  // Same words as the website and phones (Simon, Dec 9 2026); "Learn how to join" is a link.
+  "no-account": "We couldn't find a CreatorHive account with that email. If you're already a member, sign in with the email you joined with. New here?",
   failed: "Google sign-in didn't finish. Try again.",
   timeout: "Google sign-in took too long. Try again.",
 };
+
+const JOIN_URL = "https://joincreatorhive.com";
 
 function GoogleMark() {
   return (
@@ -142,6 +145,7 @@ export function SignIn({ onSignedIn, initialEmail = "" }: { onSignedIn: (user: S
           {error ? (
             <div className="signin-error" role="alert">
               {error}
+              {error === MESSAGES["no-account"] ? <> <button type="button" className="signin-error-link inline" onClick={() => ch.app.openExternal(JOIN_URL)}>Learn how to join</button>.</> : null}
               {error === MESSAGES.temp_password_expired ? <button type="button" className="signin-error-link" onClick={() => setForgot(true)}>Forgot password?</button> : null}
             </div>
           ) : null}
