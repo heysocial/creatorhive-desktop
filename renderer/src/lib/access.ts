@@ -50,6 +50,11 @@ export interface MeAccess {
   currentCommerce?: boolean;
   /** Areas left out entirely rather than shown locked: "channels" for Current Commerce. */
   hidden?: string[];
+  /**
+   * A Marketplace Creator's CreatorHive assistant (creatorhive-app docs/creatorhive-assistant.md): the robot
+   * button opens a DM with it. Null for everyone else; servers from Dec 10 2026.
+   */
+  assistant?: { userId: string; name: string; avatarUrl: string | null } | null;
 }
 
 /**

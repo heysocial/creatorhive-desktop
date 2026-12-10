@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, ImagePlus, X } from "lucide-react";
+import { ArrowUp, Bot, ImagePlus, X } from "lucide-react";
 import { ch } from "../lib/bridge";
-import { queryClient, rateLimitMessage } from "../lib/api";
+import { api, keys, queryClient, rateLimitMessage, type Conversation } from "../lib/api";
+import { useMeAccess } from "../lib/access";
+import { nav } from "../lib/nav";
 import {
   HIDDEN_TOAST, SUPPORT_GREETING, SUPPORT_KEY, SUPPORT_NAME, SUPPORT_TOPICS,
   isSupportImage, markSupportRead, newMutationId, sendSupportMessage, setHelpButtonHidden, statusLine, uploadSupportImage, useSupport,
@@ -162,8 +164,43 @@ function SupportChat({ state, onClose, onHide }: { state: SupportState | undefin
   );
 }
 
-/** The "?" bottom right, its chat, and the Undo after hiding it. */
+/**
+ * A Marketplace Creator's robot in place of the "?": it opens their chat with
+ * the CreatorHive assistant (creatorhive-app docs/creatorhive-assistant.md).
+ */
+function AssistantButton({ assistant }: { assistant: { userId: string; name: string } }) {
+  const [opening, setOpening] = useState(false);
+  const open = async () => {
+    if (opening) return;
+    setOpening(true);
+    try {
+      const { conversation } = await api<{ conversation: Conversation }>("/api/dms", { method: "POST", body: { userId: assistant.userId, workspace: "creatorhive" } });
+      await queryClient.invalidateQueries({ queryKey: keys.conversations("creatorhive") });
+      nav.open({ kind: "dm", id: conversation.id });
+    } catch {
+      // Their chat is also in Messages, pinned.
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <div className="sp-fabw">
+      <button type="button" className="sp-fab" onClick={() => void open()} disabled={opening} aria-label={`Ask ${assistant.name}`}>
+        <Bot size={21} strokeWidth={2.2} />
+        <span className="sp-lbl">Ask {assistant.name}</span>
+      </button>
+    </div>
+  );
+}
+
+/** The "?" bottom right, its chat, and the Undo after hiding it; a Marketplace Creator's robot instead. */
 export function SupportWidget() {
+  const assistant = useMeAccess().data?.access?.assistant;
+  if (assistant && typeof assistant.userId === "string") return <AssistantButton assistant={assistant} />;
+  return <HelpWidget />;
+}
+
+function HelpWidget() {
   const [open, setOpen] = useState(false);
   const support = useSupport(true, { open });
   const state = support.data;
