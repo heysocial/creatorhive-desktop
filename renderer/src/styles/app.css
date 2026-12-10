@@ -422,6 +422,9 @@ img { -webkit-user-drag: none; }
 .convo-intro p { color: var(--ink-3); font-size: 14px; }
 .day { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; color: var(--ink-3); font-size: 12.5px; font-weight: 600; }
 .day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+/* Slack's red New line: above the first unread message (on open, after "Mark as unread", or back from away). */
+.new-line { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; color: var(--red); font-size: 11px; font-weight: 700; line-height: 14px; }
+.new-line::before { content: ""; flex: 1; height: 1px; background: var(--red); }
 .msg { position: relative; padding: 6px 8px 3px; margin: 0 -8px; border-radius: 8px; }
 .msg.grouped { padding-top: 1px; }
 .msg:hover { background: var(--card-2); }

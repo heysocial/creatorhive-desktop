@@ -561,10 +561,34 @@ export function releaseUnread(where: Thread) {
 }
 
 /** This message and everything after it unread again (main timeline only). */
-export async function markUnread(where: Thread, messageId: string) {
-  await api("/api/messages/unread", { method: "POST", body: { messageId } });
+export async function markUnread(where: Thread, message: Message) {
+  await postUnread(where, message);
   heldUnread.add(where.id);
 }
+
+/** Whether the open conversation was marked unread (its red New line stays where it was put). */
+export function isUnreadHeld(where: Thread) {
+  return heldUnread.has(where.id);
+}
+
+/*
+  The sidebar lists take the new count from the answer right away, so opening
+  the conversation straight after still knows how many are unread and where
+  its red New line goes (views/messages/Conversation.tsx).
+*/
+async function postUnread(where: Thread, message: Message) {
+  const { unreadCount } = await api<{ unreadCount?: number }>("/api/messages/unread", { method: "POST", body: { messageId: message.id } });
+  if (typeof unreadCount !== "number") return;
+  // The server's read point is now a microsecond before the message: the same millisecond, as channels list it (lastReadAt).
+  const lastReadAt = message.createdAt;
+  const set = (list: unknown) => (Array.isArray(list)
+    ? list.map((row: { id: string; lastReadAt?: unknown }) => (row.id === where.id ? { ...row, unreadCount, ...("lastReadAt" in row ? { lastReadAt } : {}) } : row))
+    : list);
+  queryClient.setQueriesData({ queryKey: [where.kind === "channel" ? "channels" : "conversations"] }, set);
+}
+
+/** Says a conversation was marked unread from the sidebar, so the open one draws its red New line. */
+export const MARKED_UNREAD_EVENT = "ch:marked-unread";
 
 /** The sidebar lists and the app badge count again after a read or "Mark as unread". */
 export function refreshUnreadCounts(heySocial: boolean) {
@@ -580,9 +604,9 @@ export async function markConversationUnread(where: Thread) {
   const data = await api<{ messages?: Message[] }>(`${base(where)}/messages?limit=50`);
   const theirs = (data.messages ?? []).filter((m) => !m.parentMessageId && m.author?.id !== meId && !m.id.startsWith("local-"));
   const newest = theirs.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
-  if (!newest) return false;
-  await api("/api/messages/unread", { method: "POST", body: { messageId: newest.id } });
-  return true;
+  if (!newest) return null;
+  await postUnread(where, newest);
+  return newest.id;
 }
 
 export async function markRead(where: Thread) {

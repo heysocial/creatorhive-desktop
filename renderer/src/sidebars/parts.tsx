@@ -6,17 +6,21 @@ import { ch, type NativeMenuItem } from "../lib/bridge";
 import { nav, useNav, type View } from "../lib/nav";
 import { sitePathFor } from "../lib/sitePaths";
 import { countLabel } from "../lib/ui";
-import { holdUnread, markConversationUnread, refreshUnreadCounts } from "../lib/community";
+import { holdUnread, markConversationUnread, MARKED_UNREAD_EVENT, refreshUnreadCounts } from "../lib/community";
 
 /** Right-click "Mark as unread" on a channel or DM row: the whole conversation, as in Slack. */
 export const MARK_UNREAD: NativeMenuItem = { id: "mark-unread", label: "Mark as unread" };
 
 export async function markRowUnread(where: { kind: "channel" | "dm"; id: string }, heySocial = false) {
   try {
-    if (!(await markConversationUnread(where))) return;
-    // The open one stays unread until it's left, as with a message's own Mark as unread.
+    const messageId = await markConversationUnread(where);
+    if (!messageId) return;
+    // The open one stays unread until it's left, as with a message's own Mark as unread, and shows its red New line.
     const open = nav.get().view;
-    if ((open.kind === "channel" || open.kind === "dm") && open.id === where.id) holdUnread(where);
+    if ((open.kind === "channel" || open.kind === "dm") && open.id === where.id) {
+      holdUnread(where);
+      window.dispatchEvent(new CustomEvent(MARKED_UNREAD_EVENT, { detail: { id: where.id, messageId } }));
+    }
     refreshUnreadCounts(heySocial);
   } catch {
     window.alert("Couldn't mark it as unread.");

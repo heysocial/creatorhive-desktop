@@ -2,9 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Bell, BellOff, ExternalLink, Hash, Info, Lock, Pin, SquareArrowOutUpRight, Star, Upload, Users, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { ch, type SessionUser } from "../../lib/bridge";
-import { ADMINS_ONLY_TEXT, api, ApiError, keys, queryClient, rateLimitMessage, useChannels, useBrandConversations, useConversations, type Conversation as Convo, type Workspace } from "../../lib/api";
+import { ADMINS_ONLY_TEXT, api, ApiError, fetchChannels, keys, queryClient, rateLimitMessage, useChannels, useBrandConversations, useConversations, type Conversation as Convo, type Workspace } from "../../lib/api";
 import {
-  addMessage, retryVideoSend, sendVideoJobs, uploadVideo, watchVideos, deleteMessage, editMessage, flatten, markRead, markUnread, refreshUnreadCounts, releaseUnread, removeMessage, sendMessage, toggleReaction, patchMessage, useChannelMentionMembers, useHsMembers, useMentionMembers, useMessages, useReplies,
+  addMessage, retryVideoSend, sendVideoJobs, uploadVideo, watchVideos, deleteMessage, editMessage, flatten, isUnreadHeld, markRead, markUnread, MARKED_UNREAD_EVENT, messageKeys, refreshUnreadCounts, releaseUnread, removeMessage, sendMessage, toggleReaction, patchMessage, useChannelMentionMembers, useHsMembers, useMentionMembers, useMessages, useReplies,
   type Author, type Message, type Thread,
 } from "../../lib/community";
 import { dayLabel } from "../../lib/format";
@@ -43,8 +43,28 @@ function toAuthor(user: SessionUser): Author {
   return { id: user.id, name: user.name, avatarUrl: user.image ?? null, role: user.role ?? "student", instagram: user.instagram ?? null };
 }
 
+/**
+ * Slack's red New line, above `messageId` once placed. Until then: channels place it at the first message from someone
+ * else after `after` (their read point, which the list gives); DMs count back `count` of other people's messages.
+ * `jump`: scroll to it once it's drawn.
+ */
+type NewLine = { id: string; count: number; after?: string | null; messageId: string | null; jump: boolean };
+type UnreadRow = { id: string; unreadCount: number; lastReadAt?: string | null };
+
+/** What was unread as it opens: the sidebar list's row, read before opening marks it read. */
+async function unreadOnOpen(where: Thread, workspace: Workspace): Promise<UnreadRow | undefined> {
+  const find = (list: UnreadRow[] | undefined) => list?.find((row) => row.id === where.id);
+  if (where.kind === "channel") {
+    return find(queryClient.getQueryData<UnreadRow[]>(keys.channels(workspace)))
+      ?? find(await queryClient.fetchQuery({ queryKey: keys.channels(workspace), queryFn: () => fetchChannels(workspace) }));
+  }
+  return find(queryClient.getQueryData<UnreadRow[]>(keys.conversations(workspace)))
+    ?? find(queryClient.getQueryData<UnreadRow[]>(["conversations", "brand"]))
+    ?? find((await api<{ conversations: UnreadRow[] }>(`/api/dms?workspace=${workspace}`)).conversations);
+}
+
 /** The scrolling list: loads older pages at the top, sticks to the bottom while you're there. */
-function MessageList({ where, actions, header, empty, jumpTo, onJumped }: {
+function MessageList({ where, actions, header, empty, jumpTo, onJumped, newLine, onNewLine }: {
   where: Thread;
   actions: RowActions;
   header?: ReactNode;
@@ -52,6 +72,9 @@ function MessageList({ where, actions, header, empty, jumpTo, onJumped }: {
   /** A message to show (from a link): older pages load until it's there. */
   jumpTo?: string | null;
   onJumped?: () => void;
+  /** Slack's red New line: above `messageId`, or (not placed yet) above the `count`th newest message from someone else. */
+  newLine?: NewLine | null;
+  onNewLine?: (line: NewLine | null) => void;
 }) {
   const query = useMessages(where);
   const messages = useMemo(() => flatten(query.data), [query.data]);
@@ -105,6 +128,42 @@ function MessageList({ where, actions, header, empty, jumpTo, onJumped }: {
     }
   }, [jumpTo, query.isSuccess, query.isFetchingNextPage, query.data]);
 
+  // The red New line: counted back from the newest message (other people's, as the unread count is), older pages loading until it's reached.
+  useEffect(() => {
+    // After the newest messages are in (a cached list refetches on open), so the count starts from the right one.
+    if (!newLine || newLine.id !== where.id || newLine.messageId || !query.isSuccess || query.isFetching) return;
+    const after = newLine.after ? Date.parse(newLine.after) : null;
+    let remaining = after === null ? newLine.count : 1;
+    let first: string | null = null;
+    for (let i = messages.length - 1; i >= 0 && remaining > 0; i -= 1) {
+      const m = messages[i];
+      // Strictly older only: "Mark as unread" puts the read point a microsecond before its message, the same millisecond here.
+      if (after !== null && Date.parse(m.createdAt) < after) {
+        remaining = 0;
+        break;
+      }
+      if (m.author.id === actions.meId || m.id.startsWith("local-") || m.parentMessageId) continue;
+      if (after === null) remaining -= 1;
+      first = m.id;
+    }
+    if (remaining > 0 && query.hasNextPage && query.data.pages.length < 20) {
+      atBottom.current = false;
+      void query.fetchNextPage();
+      return;
+    }
+    onNewLine?.(first ? { ...newLine, messageId: first } : null);
+  }, [newLine, query.isSuccess, query.isFetching, query.data]);
+
+  // Opening (or coming back) jumps straight to it, near the top, as in Slack.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const line = el?.querySelector<HTMLElement>("[data-new-line]");
+    if (!el || !line || !newLine?.jump) return;
+    el.scrollTop += line.getBoundingClientRect().top - el.getBoundingClientRect().top - 48;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    onNewLine?.({ ...newLine, jump: false });
+  }, [newLine?.messageId, newLine?.jump]);
+
   function onScroll() {
     const el = scroller.current!;
     atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
@@ -130,7 +189,8 @@ function MessageList({ where, actions, header, empty, jumpTo, onJumped }: {
           return (
             <div key={message.clientMutationId ?? message.id}>
               {newDay ? <div className="day"><span>{dayLabel(message.createdAt)}</span></div> : null}
-              <MessageRow message={message} grouped={!newDay && grouped(previous, message)} actions={actions} />
+              {newLine?.id === where.id && newLine.messageId === message.id ? <div className="new-line" data-new-line role="separator" aria-label="New messages"><span>New</span></div> : null}
+              <MessageRow message={message} grouped={!newDay && grouped(previous, message) && newLine?.messageId !== message.id} actions={actions} />
             </div>
           );
         })}
@@ -256,11 +316,13 @@ function useMentionSearch(where: Thread, workspace: Workspace) {
   }, [heySocial, workspaceMembers, channelMembers, everyone]);
 }
 
-function useRowActions(where: Thread, user: SessionUser, { inThread = false, onOpenThread, onReply, heySocial = false }: {
+function useRowActions(where: Thread, user: SessionUser, { inThread = false, onOpenThread, onReply, heySocial = false, onMarkedUnread }: {
   inThread?: boolean;
   onOpenThread?: (message: Message) => void;
   onReply?: (message: Message) => void;
   heySocial?: boolean;
+  /** After "Mark as unread" went through: the red New line goes above that message. */
+  onMarkedUnread?: (message: Message) => void;
 } = {}): RowActions {
   const isStaff = user.role === "owner" || user.role === "team";
   const saved = useHsSidebar(heySocial).data?.savedMessageIds;
@@ -315,7 +377,8 @@ function useRowActions(where: Thread, user: SessionUser, { inThread = false, onO
     },
     onMarkUnread: inThread ? undefined : async (message) => {
       try {
-        await markUnread(where, message.id);
+        await markUnread(where, message);
+        onMarkedUnread?.(message);
         refreshUnreadCounts(heySocial);
       } catch {
         window.alert("Couldn't mark it as unread.");
@@ -329,7 +392,7 @@ function useRowActions(where: Thread, user: SessionUser, { inThread = false, onO
       const thread = message.parentMessageId ? `&thread=${encodeURIComponent(message.parentMessageId)}` : "";
       void navigator.clipboard.writeText(`${origin}${place}${thread}&message=${encodeURIComponent(message.id)}`);
     },
-  }), [where.kind, where.id, user.id, isStaff, inThread, onOpenThread, onReply, heySocial, saved]);
+  }), [where.kind, where.id, user.id, isStaff, inThread, onOpenThread, onReply, heySocial, saved, onMarkedUnread]);
 }
 
 /** The sentence an edit box shows when the website refused the edit. */
@@ -404,6 +467,8 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
   const [pins, setPins] = useState(false);
   const [members, setMembers] = useState(false);
   const [jump, setJump] = useState<string | null>(messageId ?? null);
+  const [newLine, setNewLine] = useState<NewLine | null>(null);
+  const onMarkedUnread = useCallback((message: Message) => setNewLine({ id: where.id, count: 0, messageId: message.id, jump: false }), [where.id]);
   const [dragging, setDragging] = useState(false);
   const composer = useRef<ComposerHandle>(null);
   const people = useMentionSearch(where, workspace);
@@ -419,6 +484,7 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
     onOpenThread: where.kind === "channel" || heySocial ? (message) => setThreadId(message.id) : undefined,
     onReply: where.kind === "dm" ? (message) => { setReplyTo(message); composer.current?.focus(); } : undefined,
     heySocial,
+    onMarkedUnread,
   });
   const prefs = heySocial ? (where.kind === "channel" ? hsSidebar?.channels.find((c) => c.id === where.id) : hsSidebar?.dms.find((d) => d.id === where.id)) : undefined;
   const huddle = heySocial ? huddleFor(huddles?.huddles, where.kind, where.id) : undefined;
@@ -429,18 +495,45 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
     setReplyTo(null);
     // Opening it reads it, even after a "Mark as unread".
     releaseUnread(where);
-    void markRead(where).then(() => {
+    // The red New line: how many were unread, taken before this read clears them; a link to a message jumps there instead.
+    let open = true;
+    setNewLine(null);
+    void unreadOnOpen(where, workspace).catch(() => undefined).then((row) => {
+      // A channel never opened (no read point) has no line: everything in it is new.
+      const placeable = row && row.unreadCount > 0 && (where.kind === "dm" || row.lastReadAt);
+      if (open && row && placeable) setNewLine({ id: where.id, count: row.unreadCount, after: where.kind === "channel" ? row.lastReadAt : null, messageId: null, jump: !messageId && !initialThread });
+      return markRead(where);
+    }).then(() => {
       void queryClient.invalidateQueries({ queryKey: where.kind === "channel" ? keys.channels(workspace) : keys.conversations(workspace) });
       // Hey Social Inc.'s sidebar has its own list.
       if (heySocial) void queryClient.invalidateQueries({ queryKey: HS_KEY });
       ch.app.refreshBadge();
     });
     if (!popout) ch.app.setViewing(where.id);
+    // Coming back to the window: what arrived while away gets the red New line (a "Mark as unread" line stays).
+    let awayAfter: string | null = null;
     const off = ch.window.onFocus((focused) => {
-      if (focused) void markRead(where);
+      const list = flatten(queryClient.getQueryData(messageKeys.list(where)));
+      if (!focused) {
+        awayAfter = list.at(-1)?.id ?? null;
+        return;
+      }
+      const from = awayAfter ? list.findIndex((m) => m.id === awayAfter) : -1;
+      const arrived = awayAfter && from >= 0 ? list.slice(from + 1).find((m) => m.author.id !== user.id && !m.id.startsWith("local-") && !m.parentMessageId) : undefined;
+      awayAfter = null;
+      if (arrived && !isUnreadHeld(where)) setNewLine({ id: where.id, count: 0, messageId: arrived.id, jump: true });
+      void markRead(where);
     });
+    // "Mark as unread" from the sidebar on this open conversation.
+    const onMarked = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; messageId: string }>).detail;
+      if (detail?.id === where.id) setNewLine({ id: where.id, count: 0, messageId: detail.messageId, jump: false });
+    };
+    window.addEventListener(MARKED_UNREAD_EVENT, onMarked);
     return () => {
+      open = false;
       off();
+      window.removeEventListener(MARKED_UNREAD_EVENT, onMarked);
       // Leaving ends a "Mark as unread" hold: opening it again reads it.
       releaseUnread(where);
       if (!popout) ch.app.setViewing(null);
@@ -537,7 +630,7 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
         {channel?.comingSoon && !channel.comingSoonLocked ? <ComingSoonOwnerBar channelId={channel.id} /> : null}
         {channel?.isWelcome && !heySocial ? <GetStartedCard meId={user.id} popout={popout} /> : null}
         <MessageList where={where} actions={actions} header={intro} empty={null}
-          jumpTo={threadId ? null : jump} onJumped={() => setJump(null)} />
+          jumpTo={threadId ? null : jump} onJumped={() => setJump(null)} newLine={newLine} onNewLine={setNewLine} />
         <div className="typing">{typingLine(typing)}</div>
         {replyTo ? (
           <div className="replying"><span>Replying to <b>{replyTo.author.name}</b>: {replyTo.body.slice(0, 120)}</span><button className="iconbtn" onClick={() => setReplyTo(null)}><X /></button></div>
