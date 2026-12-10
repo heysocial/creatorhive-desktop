@@ -6,6 +6,22 @@ import { ch, type NativeMenuItem } from "../lib/bridge";
 import { nav, useNav, type View } from "../lib/nav";
 import { sitePathFor } from "../lib/sitePaths";
 import { countLabel } from "../lib/ui";
+import { holdUnread, markConversationUnread, refreshUnreadCounts } from "../lib/community";
+
+/** Right-click "Mark as unread" on a channel or DM row: the whole conversation, as in Slack. */
+export const MARK_UNREAD: NativeMenuItem = { id: "mark-unread", label: "Mark as unread" };
+
+export async function markRowUnread(where: { kind: "channel" | "dm"; id: string }, heySocial = false) {
+  try {
+    if (!(await markConversationUnread(where))) return;
+    // The open one stays unread until it's left, as with a message's own Mark as unread.
+    const open = nav.get().view;
+    if ((open.kind === "channel" || open.kind === "dm") && open.id === where.id) holdUnread(where);
+    refreshUnreadCounts(heySocial);
+  } catch {
+    window.alert("Couldn't mark it as unread.");
+  }
+}
 
 /* An open deal sits over its page; the page's row stays selected. */
 const strip = (v: View) => (v.kind === "hub" ? { ...v, dealId: undefined } : v);
@@ -53,14 +69,17 @@ export function SidebarItem({ icon, label, tag, view, count, quietCount, honeyCo
 
   async function contextMenu() {
     const location = { ...current, view };
+    const conversation = view.kind === "channel" || view.kind === "dm" ? { kind: view.kind, id: view.id } : null;
     const choice = await ch.menu.popup([
       { id: "open", label: "Open" },
+      ...(conversation ? [MARK_UNREAD] : []),
       ...extraMenu,
       { type: "separator" },
       { id: "copy-link", label: "Copy link" },
     ]);
     const path = sitePathFor(location);
     if (choice === "open") nav.open(view);
+    else if (choice === MARK_UNREAD.id && conversation) void markRowUnread(conversation, current.ws === "hs");
     else if (choice === "copy-link") void navigator.clipboard.writeText(`${(await ch.info()).origin}${path}`);
     else if (choice) onMenu?.(choice);
   }

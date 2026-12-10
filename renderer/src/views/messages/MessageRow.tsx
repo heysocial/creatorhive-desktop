@@ -26,6 +26,8 @@ export interface RowActions {
   onRetry?: (message: Message) => void;
   onProfile?: (userId: string) => void;
   copyLink?: (message: Message) => void;
+  /** "Mark as unread" from this message down: other people's main-timeline messages. */
+  onMarkUnread?: (message: Message) => void;
   /** Hey Social Inc.: Slack's ✅ 👀 🙌, and Save for later. */
   quickEmoji?: string[];
   isSaved?: (id: string) => boolean;
@@ -166,6 +168,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, actions, 
       ...(actions.copyLink && !local ? [{ id: "link", label: "Copy link to message" }] : []),
       ...(actions.onPin && !inThread && !local ? [{ id: "pin", label: message.pin ? "Unpin from channel" : "Pin to channel" }] : []),
       ...(actions.onReply && !local ? [{ id: "reply", label: "Reply" }] : []),
+      ...(actions.onMarkUnread && !own && !inThread && !local && !message.parentMessageId ? [{ id: "unread", label: "Mark as unread" }] : []),
       ...(own && actions.onEdit && !local ? [{ type: "separator" as const }, { id: "edit", label: "Edit message" }] : []),
       ...((own || actions.isStaff) && actions.onDelete && !local ? [{ id: "delete", label: "Delete message…" }] : []),
     ];
@@ -174,6 +177,7 @@ export const MessageRow = memo(function MessageRow({ message, grouped, actions, 
     if (choice === "link") actions.copyLink?.(message);
     if (choice === "pin") actions.onPin?.(message);
     if (choice === "reply") actions.onReply?.(message);
+    if (choice === "unread") actions.onMarkUnread?.(message);
     if (choice === "edit") setEditing(true);
     if (choice === "delete") actions.onDelete?.(message);
   }

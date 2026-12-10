@@ -11,7 +11,7 @@ import { HsPreferences } from "../views/heysocial/Preferences";
 import { leaveChannel, RenameChannel } from "../views/heysocial/ChannelAdmin";
 import { useAdminAccess } from "../lib/admin";
 import { nav } from "../lib/nav";
-import { SidebarItem, Skeleton } from "./parts";
+import { MARK_UNREAD, markRowUnread, SidebarItem, Skeleton } from "./parts";
 
 /*
   Hey Social Inc.'s sidebar, the way the website draws it (which copies Slack):
@@ -66,6 +66,7 @@ function Row({ item, sections, live, isMember }: { item: Item; sections: Section
     ];
     const choice = await ch.menu.popup([
       { id: "star", label: row.starred ? "Unstar" : "Star" },
+      MARK_UNREAD,
       { id: "mute", label: muted ? "Unmute" : "Mute" },
       { id: "move", label: "Move to", submenu: moves },
       // As on the website: Rename for full members, Leave for everyone.
@@ -74,6 +75,7 @@ function Row({ item, sections, live, isMember }: { item: Item; sections: Section
       { id: "window", label: "Open in new window" },
     ]);
     if (!choice) return;
+    if (choice === MARK_UNREAD.id) void markRowUnread({ kind: item.kind, id: row.id }, true);
     if (choice === "star") void setPrefs(item.kind, row.id, { starred: !row.starred });
     if (choice === "mute") void setPrefs(item.kind, row.id, { muted: !muted });
     if (choice === "move:none") void setPrefs(item.kind, row.id, { sectionId: null });

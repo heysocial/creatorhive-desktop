@@ -5,11 +5,12 @@ import {
   Lightbulb, Lock, Receipt, Search, Sun, BookOpen,
 } from "lucide-react";
 import { api, keys, queryClient, useBrandConversations, useChannels, useConversations, type Channel, type Conversation, type Workspace } from "../lib/api";
-import type { SessionUser } from "../lib/bridge";
 import { commands } from "../lib/commands";
+import { ch, type SessionUser } from "../lib/bridge";
 import { nav, useNav } from "../lib/nav";
 import { Avatar, channelName } from "../lib/ui";
-import { ActivityRows, SidebarHead, SidebarItem, SidebarSection, Skeleton } from "./parts";
+import { ActivityRows, MARK_UNREAD, markRowUnread, SidebarHead, SidebarItem, SidebarSection, Skeleton } from "./parts";
+
 import { useTodayCount } from "../views/home/Today";
 import { BOARDS, BOARD_LABELS, active, allDeals, total, useDeals } from "../lib/hub";
 import { smartDeals } from "../views/hub/Deals";
@@ -27,6 +28,13 @@ import { Clapperboard, Clock as ClockIcon, Eye, MessageCircle as Unread } from "
 import { EDIT_STAGE_LABELS, STAGE_CLASS, stageIndex, useStudentEditing, useVideoEditsBoard, type BoardCard } from "../lib/videoEdits";
 import { filterCards } from "../views/edits/VideoEdits";
 import { StudentLabel } from "../views/edits/StudentStrip";
+
+/** Right-click on a DM row drawn without SidebarItem: Open, Mark as unread. */
+async function rowMenu(where: { kind: "channel" | "dm"; id: string }) {
+  const choice = await ch.menu.popup([{ id: "open", label: "Open" }, MARK_UNREAD]);
+  if (choice === "open") nav.open(where);
+  if (choice === MARK_UNREAD.id) void markRowUnread(where);
+}
 
 const byRecent = (a: Conversation, b: Conversation) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? "");
 
@@ -71,7 +79,8 @@ function PinnedContacts({ contacts, conversations }: { contacts: StarterContact[
         const on = Boolean(existing && current.view.kind === "dm" && current.view.id === existing.id);
         return (
           <button key={contact.id} className={`sb-item ${on ? "on" : existing?.unreadCount ? "unread" : ""}`}
-            disabled={starting === contact.id} onClick={() => void open(contact)} title={`Message ${contactLabel(contact)}`}>
+            disabled={starting === contact.id} onClick={() => void open(contact)} title={`Message ${contactLabel(contact)}`}
+            onContextMenu={existing ? (event) => { event.preventDefault(); void rowMenu({ kind: "dm", id: existing.id }); } : undefined}>
             <Avatar name={contact.name} src={contact.avatarUrl} seed={contact.id} size={20} radius="6px" presence={existing?.other?.presence} />
             <span className="label">{starting === contact.id ? "Opening…" : contactLabel(contact)}</span>
             {existing?.unreadCount ? <span className="cnt">{existing.unreadCount}</span> : null}
@@ -271,7 +280,8 @@ function DirectMessages({ workspace, user }: { workspace: Workspace; user: Sessi
             <button key={conversation.id} className={`sb-item ${on ? "on" : conversation.unreadCount ? "unread" : ""}`}
               style={{ minHeight: 52 }} data-nav={JSON.stringify({ kind: "dm", id: conversation.id })}
               data-unread={conversation.unreadCount ? "1" : undefined}
-              onClick={() => nav.open({ kind: "dm", id: conversation.id })}>
+              onClick={() => nav.open({ kind: "dm", id: conversation.id })}
+              onContextMenu={(event) => { event.preventDefault(); void rowMenu({ kind: "dm", id: conversation.id }); }}>
               {dmAvatar(conversation, 34)}
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "flex", gap: 6 }}>

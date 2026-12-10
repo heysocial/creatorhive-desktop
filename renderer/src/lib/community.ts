@@ -1,4 +1,6 @@
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
+import { ch } from "./bridge";
+import { HS_KEY } from "./heysocial";
 import { api, ApiError, isAdminsOnly, keys, queryClient, rateLimitMessage, sendRefusal } from "./api";
 
 /* Phase 2 data: messages, the feed, events, the leaderboard and members. Shapes as the website's routes send them. */
@@ -541,7 +543,50 @@ export async function deleteMessage(where: Thread, id: string) {
   removeMessage(where, id);
 }
 
+/*
+  "Mark as unread", as in Slack (POST /api/messages/unread): the conversation
+  stays unread while it's still open, so its own read-on-open, read-on-focus
+  and read-on-new-message skip it until it's left (or until we post in it).
+*/
+const heldUnread = new Set<string>();
+
+/** Holds the open conversation unread (it was marked unread while open). */
+export function holdUnread(where: Thread) {
+  heldUnread.add(where.id);
+}
+
+/** Ends the hold; true when there was one. */
+export function releaseUnread(where: Thread) {
+  return heldUnread.delete(where.id);
+}
+
+/** This message and everything after it unread again (main timeline only). */
+export async function markUnread(where: Thread, messageId: string) {
+  await api("/api/messages/unread", { method: "POST", body: { messageId } });
+  heldUnread.add(where.id);
+}
+
+/** The sidebar lists and the app badge count again after a read or "Mark as unread". */
+export function refreshUnreadCounts(heySocial: boolean) {
+  void queryClient.invalidateQueries({ queryKey: ["channels"] });
+  void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+  if (heySocial) void queryClient.invalidateQueries({ queryKey: HS_KEY });
+  ch.app.refreshBadge();
+}
+
+/** The whole conversation unread (sidebar right-click), from the newest message someone else sent. */
+export async function markConversationUnread(where: Thread) {
+  const meId = (await ch.auth.session()).user?.id;
+  const data = await api<{ messages?: Message[] }>(`${base(where)}/messages?limit=50`);
+  const theirs = (data.messages ?? []).filter((m) => !m.parentMessageId && m.author?.id !== meId && !m.id.startsWith("local-"));
+  const newest = theirs.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  if (!newest) return false;
+  await api("/api/messages/unread", { method: "POST", body: { messageId: newest.id } });
+  return true;
+}
+
 export async function markRead(where: Thread) {
+  if (heldUnread.has(where.id)) return;
   try {
     await api("/api/messages/read", { method: "POST", body: where.kind === "channel" ? { channelId: where.id } : { conversationId: where.id } });
   } catch {

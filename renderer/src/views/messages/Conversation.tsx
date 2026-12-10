@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ch, type SessionUser } from "../../lib/bridge";
 import { ADMINS_ONLY_TEXT, api, ApiError, keys, queryClient, rateLimitMessage, useChannels, useBrandConversations, useConversations, type Conversation as Convo, type Workspace } from "../../lib/api";
 import {
-  addMessage, retryVideoSend, sendVideoJobs, uploadVideo, watchVideos, deleteMessage, editMessage, flatten, markRead, removeMessage, sendMessage, toggleReaction, patchMessage, useChannelMentionMembers, useHsMembers, useMentionMembers, useMessages, useReplies,
+  addMessage, retryVideoSend, sendVideoJobs, uploadVideo, watchVideos, deleteMessage, editMessage, flatten, markRead, markUnread, refreshUnreadCounts, releaseUnread, removeMessage, sendMessage, toggleReaction, patchMessage, useChannelMentionMembers, useHsMembers, useMentionMembers, useMessages, useReplies,
   type Author, type Message, type Thread,
 } from "../../lib/community";
 import { dayLabel } from "../../lib/format";
@@ -313,6 +313,14 @@ function useRowActions(where: Thread, user: SessionUser, { inThread = false, onO
       removeMessage(where, message.id);
       await sendMessage(where, { body: message.body, files, parentMessageId: message.parentMessageId }, message.author);
     },
+    onMarkUnread: inThread ? undefined : async (message) => {
+      try {
+        await markUnread(where, message.id);
+        refreshUnreadCounts(heySocial);
+      } catch {
+        window.alert("Couldn't mark it as unread.");
+      }
+    },
     onProfile: (userId) => nav.open({ kind: "profile", id: userId }),
     copyLink: async (message) => {
       // The website's own form (?thread=…&message=…), so the link opens at the message there and here.
@@ -419,6 +427,8 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
   useEffect(() => {
     setThreadId(initialThread ?? null);
     setReplyTo(null);
+    // Opening it reads it, even after a "Mark as unread".
+    releaseUnread(where);
     void markRead(where).then(() => {
       void queryClient.invalidateQueries({ queryKey: where.kind === "channel" ? keys.channels(workspace) : keys.conversations(workspace) });
       // Hey Social Inc.'s sidebar has its own list.
@@ -431,6 +441,8 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
     });
     return () => {
       off();
+      // Leaving ends a "Mark as unread" hold: opening it again reads it.
+      releaseUnread(where);
       if (!popout) ch.app.setViewing(null);
     };
   }, [where.kind, where.id, workspace, popout]);
@@ -535,6 +547,8 @@ export function Conversation({ where, user, workspace, popout = false, threadId:
           voice={where.kind === "dm" || heySocial ? { path: `/api/${where.kind === "channel" ? "channels" : "dms"}/${where.id}/voice`, onSent: (m) => m && addMessage(where, m as Message) } : undefined} uploadFolder={heySocial ? (where.kind === "channel" ? where.id : `dm-${where.id}`) : undefined} placeholder={dock?.placeholder ?? (where.kind === "channel" ? `Message #${title}` : `Message ${title}`)}
           searchPeople={where.kind === "channel" || heySocial ? people : chDm ? dmSearch.people : undefined} searchChannels={chDm ? dmSearch.rooms : undefined} onTyping={sendTyping}
           onSend={async (input: ComposerSend) => {
+            // Our own message ends a "Mark as unread" hold, as on the website.
+            if (releaseUnread(where)) void markRead(where).then(() => refreshUnreadCounts(heySocial));
             if (input.videos.length) {
               // Goes out now; the message shows the upload and becomes real when it's done.
               void sendVideoJobs(where, { jobs: input.videos, body: input.body, mentions: input.mentions }, toAuthor(user));
