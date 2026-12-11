@@ -207,6 +207,8 @@ export function contactLabel(contact: StarterContact): string {
 const AREA_OF_VIEW: Partial<Record<string, string>> = {
   channel: "channels", events: "events", leaderboard: "leaderboard", members: "members",
   resource: "library", "improve-resource": "library", "video-editor": "videoEditor", "script-writer": "scriptWriter",
+  // The Job board: locked for 10-Day Challengers (servers from Dec 11 2026).
+  jobs: "jobBoard", "affiliate-campaign": "jobBoard",
 };
 
 export function lockedAreaOf(location: Location): string | null {

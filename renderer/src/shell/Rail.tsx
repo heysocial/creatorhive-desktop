@@ -155,6 +155,8 @@ function useGroups(user: SessionUser): Group[] {
   const improveLocked = challenger && scriptWriterLocked && videoEditorLocked;
   const hubLocked = useHubHidden();
   const eventsLocked = useAreaLocked("events");
+  // The Job board: locked for 10-Day Challengers, "Part of the UGC Academy" (servers from Dec 11 2026).
+  const jobsLocked = useAreaLocked("jobBoard");
   const membersLocked = useAreaLocked("members");
   const leaderboardLocked = useAreaLocked("leaderboard");
   const jobBoard = useJobBoardAccess();
@@ -180,9 +182,9 @@ function useGroups(user: SessionUser): Group[] {
     { key: "leaderboard", label: "Leaderboard", icon: Trophy, active: here("home") && view.kind === "leaderboard", locked: leaderboardLocked, onClick: () => nav.open({ kind: "leaderboard" }, "home", "ch") },
   ];
   // The Job board: native with its Affiliates section; an agency's creator without it keeps the website's; "Coming soon" while it's locked.
-  if (jobBoard !== "none") {
+  if (jobBoard !== "none" || jobsLocked) {
     more.push({
-      key: "jobs", label: "Job board", icon: Briefcase, soon: jobBoard === "soon", external: jobBoard === "website",
+      key: "jobs", label: "Job board", icon: Briefcase, locked: jobsLocked, soon: !jobsLocked && jobBoard === "soon", external: !jobsLocked && jobBoard === "website",
       active: here("home") && (view.kind === "jobs" || view.kind === "affiliate-campaign"),
       onClick: () => (jobBoard === "website" ? ch.app.openSite("/jobs") : nav.open({ kind: "jobs" }, "home", "ch")),
     });
