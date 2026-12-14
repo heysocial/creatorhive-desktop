@@ -510,6 +510,10 @@ img { -webkit-user-drag: none; }
 .voice .wave i { flex: 1; background: var(--ink-4); border-radius: 2px; min-height: 3px; }
 .voice .wave i.on { background: var(--ink); }
 .voice .vtime { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.voice .wave { cursor: pointer; }
+.voice .wave:focus-visible { outline: 2px solid var(--honey); outline-offset: 2px; border-radius: 4px; }
+.voice .vspeed { min-width: 32px; padding: 1px 6px; border-radius: 999px; box-shadow: inset 0 0 0 .5px var(--line-strong); font-size: 11px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.voice .vspeed:hover { color: var(--ink); }
 .typing { height: 18px; padding: 0 22px; font-size: 12px; color: var(--ink-3); flex: none; }
 .replying { display: flex; align-items: center; gap: 8px; margin: 0 18px 6px; padding: 6px 4px 6px 12px; border-radius: 9px; background: var(--card-2); font-size: 12.5px; color: var(--ink-3); }
 .replying span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
