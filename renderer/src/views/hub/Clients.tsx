@@ -17,7 +17,8 @@ interface Client {
   deals: ClientDeal[]; deal_count: number; earned_usd: number; in_play_usd: number; last_paid_at: string | null; first_deal_at: string | null;
 }
 interface Notice { contact_key: string; brand: { key: string; name: string; deal_count: number; earned_usd: number }; into: { key: string; name: string } }
-interface Contacts { contacts: Client[]; notices: Notice[] }
+// suggestions: "Same client?" (Dec 17 2026), a brand named like a client before " - " that nothing linked yet.
+interface Contacts { contacts: Client[]; notices: Notice[]; suggestions?: Notice[] }
 
 const KEY = ["hub", "contacts"];
 const setContacts = (data: Partial<Contacts>) => queryClient.setQueryData<Contacts>(KEY, (old) => old && ({ ...old, ...data }));
@@ -87,8 +88,10 @@ export function Clients() {
   const earned = clients.reduce((t, c) => t + c.earned_usd, 0);
   const current = clients.find((c) => c.key === selected) ?? null;
   const notice = data?.notices[0];
+  const suggestion = notice ? undefined : data?.suggestions?.[0];
+  const [answered, setAnswered] = useState<string | null>(null);
 
-  async function link(action: "keep" | "split" | "link", brand: string, into?: string) {
+  async function link(action: "keep" | "split" | "link" | "apart", brand: string, into?: string) {
     const result = await api<Contacts>("/api/hub/contacts/links", { method: "POST", body: { action, brand, into } }).catch(() => null);
     if (result) setContacts(result);
   }
@@ -122,6 +125,13 @@ export function Clients() {
           <button className="btn honey" onClick={() => void link("keep", notice.brand.key, notice.into.key)}>Got it</button>
         </div>
       ) : null}
+      {suggestion ? (
+        <div className="notice"><Link2 /><span><b>Same client?</b> “{suggestion.brand.name}” ({suggestion.brand.deal_count} {suggestion.brand.deal_count === 1 ? "deal" : "deals"}{suggestion.brand.earned_usd ? `, ${money(suggestion.brand.earned_usd)} paid` : ""}) has the same name as <b>{suggestion.into.name}</b>. Put its deals under {suggestion.into.name}?{(data?.suggestions?.length ?? 0) > 1 ? ` ${(data?.suggestions?.length ?? 0) - 1} more after this.` : ""}</span>
+          <button className="btn" onClick={() => { void link("apart", suggestion.brand.key, suggestion.into.key); setAnswered(`Kept apart: “${suggestion.brand.name}” stays its own brand.`); }}>Not the same</button>
+          <button className="btn honey" onClick={() => { void link("link", suggestion.brand.key, suggestion.into.key); setAnswered(`“${suggestion.brand.name}” is now under ${suggestion.into.name}.`); }}>Same client</button>
+        </div>
+      ) : null}
+      {answered ? <div className="notice quiet"><span>{answered}</span><button className="iconbtn" onClick={() => setAnswered(null)}>✕</button></div> : null}
       {undo ? <div className="notice quiet"><span>“{undo.brand.name}” is its own client now.</span><button className="btn" onClick={() => { void link("link", undo.brand.key, undo.into.key); setUndo(null); }}>Undo</button><button className="iconbtn" onClick={() => setUndo(null)}>✕</button></div> : null}
       <div className={`clients-body ${current ? "with-side" : ""}`}>
         <div className="clients-table scroll">
