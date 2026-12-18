@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import {
-  AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, Copy, Download, Film, Image as ImageIcon, Loader2, Lock,
+  AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, Clapperboard, Copy, Download, ExternalLink, Film, Image as ImageIcon, Loader2, Lock,
   MapPin, MessageSquarePlus, Music, Paperclip, RotateCcw, SendHorizontal, Sparkles, Upload, X,
 } from "lucide-react";
 import { ch } from "../../lib/bridge";
-import { queryClient } from "../../lib/api";
+import { api, queryClient } from "../../lib/api";
 import { nav } from "../../lib/nav";
 import { openUpgrade, useAreaLocked } from "../../lib/access";
 import {
@@ -101,6 +101,7 @@ export function VideoEditor() {
           <button className="btn" title="Your videos" onClick={() => void openPast()}><Film />Your videos<ChevronDown /></button>
         </div>
       </div>
+      <OnTheWebsite />
       {home.data && !home.data.editorOnline && (!shown || active(shown)) ? <div className="aive-calm" role="status">The editor is starting up. Your video will start as soon as it's back.</div> : null}
       {home.isLoading ? <div className="empty-state"><Loader2 className="spin" /></div> : null}
       {home.isError && !isLocked(home.error) ? (
@@ -138,6 +139,35 @@ export function VideoEditor() {
           </Stage>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/*
+  The newest editing tools (the timeline, captions and title on/off, color, music volume, Edit it yourself)
+  are on the website and the phone app only (Simon, Dec 18 2026). The button opens the website's editor in
+  the browser, already signed in as this member: a one-minute link from the server (web app
+  lib/auth/web-link.ts). If that fails, the plain page, where they sign in.
+*/
+function OnTheWebsite() {
+  const [opening, setOpening] = useState(false);
+  const open = async () => {
+    setOpening(true);
+    try {
+      const link = await api<{ path?: string }>("/api/app-sign-in/web-link", { method: "POST", body: { page: "video-editor" } });
+      ch.app.openSite(link.path?.startsWith("/api/app-sign-in/web?") ? link.path : "/library/video-editor");
+    } catch {
+      ch.app.openSite("/library/video-editor");
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <div className="aive-web" role="note">
+      <span><strong>New editing tools are on the website.</strong> Timeline, captions on or off, color, music volume and Edit it yourself.</span>
+      <button className="btn honey" disabled={opening} onClick={() => void open()}>
+        {opening ? <Loader2 className="spin" /> : <ExternalLink />}Open in browser
+      </button>
     </div>
   );
 }
