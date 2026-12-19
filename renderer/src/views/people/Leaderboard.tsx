@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Crown, Flame, Minus, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
+import { useMeAccess } from "../../lib/access";
 import { EmptyState, LbAvatar, LeaderboardViewToggle, MemberName, openProfile, PointsInfo, type LeaderboardView, type MemberBadge } from "./LeaderboardParts";
 import { PrizeHero, PRIZE_KEY, type PrizeHeroData } from "./PrizeHero";
 import { IncomeLeaderboard, type IncomeLeaderboardResponse } from "./IncomeLeaderboard";
@@ -197,7 +198,8 @@ function ActivityLeaderboard({ scope, entries, self, participantCount, onScopeCh
   self: CurrentUserEntry | null;
   participantCount: number;
   onScopeChange: (scope: LeaderboardScope) => void;
-  onViewChange: (view: LeaderboardView) => void;
+  /** None for a Current Commerce creator: no Income board (its Bee tiers), as on the website. */
+  onViewChange?: (view: LeaderboardView) => void;
   hero?: ReactNode;
 }) {
   const [breakdownOpen, setBreakdownOpen] = useState(false);
@@ -228,7 +230,7 @@ function ActivityLeaderboard({ scope, entries, self, participantCount, onScopeCh
           <p>Creator Hive Academy · {participantCount.toLocaleString()} students</p>
         </div>
         <div className={styles.headerControls}>
-          <LeaderboardViewToggle view="activity" onChange={onViewChange} />
+          {onViewChange ? <LeaderboardViewToggle view="activity" onChange={onViewChange} /> : null}
           <div className={`ui-segmented ${styles.scopeToggle}`} role="group" aria-label="Leaderboard period">
             {(Object.keys(SCOPE_LABELS) as LeaderboardScope[]).map((value) => (
               <button type="button" key={value} className="ui-chip" aria-pressed={scope === value}
@@ -288,6 +290,9 @@ export function Leaderboard() {
     try { return localStorage.getItem("ch.lb.tab") === "income" ? "income" : "activity"; } catch { return "activity"; }
   });
   const [scope, setScope] = useState<LeaderboardScope>("month");
+  // Current Commerce's creators: Activity only, no Income board and its Bee tiers (Mike, Dec 19 2026; the website's).
+  const currentCommerce = useMeAccess().data?.access?.currentCommerce === true;
+  const shown: LeaderboardView = currentCommerce ? "activity" : view;
   useEffect(() => { try { localStorage.setItem("ch.lb.tab", view); } catch { /* storage blocked */ } }, [view]);
 
   const board = useQuery({
@@ -299,12 +304,12 @@ export function Leaderboard() {
   const income = useQuery({
     queryKey: ["leaderboard", "income"],
     queryFn: () => api<IncomeLeaderboardResponse>("/api/leaderboard/income"),
-    enabled: view === "income",
+    enabled: shown === "income",
     staleTime: 0,
   });
 
   let content: ReactNode;
-  if (view === "income") {
+  if (shown === "income") {
     content = (
       <IncomeLeaderboard
         data={income.data ?? null}
@@ -341,7 +346,7 @@ export function Leaderboard() {
         self={board.data.self ?? null}
         participantCount={board.data.participantCount ?? 0}
         onScopeChange={setScope}
-        onViewChange={setView}
+        onViewChange={currentCommerce ? undefined : setView}
         hero={prize.data ? <PrizeHero data={prize.data} /> : (
           <section className={styles.errorState} aria-label="Prize unavailable">
             <h2>Prize details are unavailable</h2>

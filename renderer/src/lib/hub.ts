@@ -297,6 +297,8 @@ export interface Tier {
   nextTier: string | null;
   topTierName: string;
   tierProgressPercent: number;
+  /** A Current Commerce creator (Mike, Dec 19 2026): their level (1–5, null before a GMV), shown in place of the Bee tiers. */
+  currentCommerce?: { level: number | null };
 }
 
 export interface ClosedUnpaidSummary {

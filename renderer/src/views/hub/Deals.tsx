@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, CalendarClock, CalendarDays, ChartNoAxesColumn, ChartNoAxesCombined, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDollarSign, Clock3, Columns3, Download, Layers, MessageSquare, Play, Plus, Repeat, Sparkles, Table2 } from "lucide-react";
+import { ArrowUpRight, CalendarClock, CalendarDays, ChartNoAxesColumn, ChartNoAxesCombined, Check, CheckCircle2, ChevronDown, ChevronRight, CircleDollarSign, Clock3, Columns3, Download, Gem, Layers, MessageSquare, Play, Plus, Repeat, Sparkles, Table2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import {
@@ -45,6 +45,18 @@ function TierProgress({ cash, onOpen }: { cash: Cash; onOpen?: () => void }) {
       <div className="tp-track"><span style={{ width: `${visual}%` }} /><i style={{ left: "33.333%" }} /><i style={{ left: "66.666%" }} /></div>
       <div className="tp-markers">{markers.map(([label, amount], index) => <div key={label} className={index <= reached ? "reached" : ""}><span>{label}</span><small>{amount}</small></div>)}</div>
       {onOpen ? <span className="tp-hint">See what counts<ChevronRight /></span> : null}
+    </section>
+  );
+}
+
+/* A Current Commerce creator: their Current Commerce level in place of the Bee tiers (Mike, Dec 19 2026; the website's CcLevelCard). */
+function CcLevel({ cash }: { cash: Cash }) {
+  const level = cash.tier.currentCommerce?.level ?? null;
+  return (
+    <section className="tier-progress" aria-label="Your Current Commerce level">
+      <div className="tp-summary">
+        <div><span className="tp-tier"><Gem />Current Commerce level · {level != null ? `L${level}` : "Not set yet"}</span><p><b className="green">{money(cash.tier.collectedThisMonth)}</b> collected this month</p></div>
+      </div>
     </section>
   );
 }
@@ -156,7 +168,7 @@ export function Overview({ deals }: { deals: Deal[] }) {
   const landing = cash?.activity.landing ?? [];
   return (
     <div className="card hub-overview">
-      {cash ? <TierProgress cash={cash} onOpen={own ? () => setOpen("tier") : undefined} /> : <div className="tier-progress skel" />}
+      {cash ? (cash.tier.currentCommerce ? <CcLevel cash={cash} /> : <TierProgress cash={cash} onOpen={own ? () => setOpen("tier") : undefined} />) : <div className="tier-progress skel" />}
       <div className="hub-metrics">
         <div className="metric money-in-play">
           <span className="ml"><Clock3 />Money in Play</span>
