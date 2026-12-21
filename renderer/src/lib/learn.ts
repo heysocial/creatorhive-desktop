@@ -15,10 +15,10 @@ export interface CourseSummary {
   completedCount: number;
 }
 
-export interface LessonSummary { id: string; title: string; videoUrl: string | null; durationSeconds: number | null; completed: boolean }
+export interface LessonSummary { id: string; title: string; videoUrl: string | null; durationSeconds: number | null; completed: boolean; /** A 10-Day upsell's bonus PDF (Dec 21 2026). */ bonus?: boolean }
 export interface Module { id: string; title: string; description: string | null; lessons: LessonSummary[] }
 export interface Course { id: string; title: string; description: string | null; coverUrl: string | null; modules: Module[] }
-export interface Lesson { id: string; title: string; body: string; videoUrl: string | null; videoEmbedUrl?: string | null; durationSeconds: number | null; moduleId: string; courseId: string; completed: boolean }
+export interface Lesson { id: string; title: string; body: string; videoUrl: string | null; videoEmbedUrl?: string | null; durationSeconds: number | null; moduleId: string; courseId: string; completed: boolean; /** A 10-Day upsell's bonus PDF: no video box. */ bonus?: boolean }
 
 export const useCourses = () => useQuery({ queryKey: ["courses"], queryFn: async () => (await api<{ courses: CourseSummary[] }>("/api/courses")).courses });
 export const useCourse = (id: string) => useQuery({ queryKey: ["course", id], queryFn: async () => (await api<{ course: Course }>(`/api/courses/${id}`)).course });
@@ -168,3 +168,12 @@ export const useImproveResources = () => useQuery({
     try { return (await api<{ content: { resources: ImproveResource[] } }>("/api/improve/resources/content")).content.resources; } catch { return null; }
   },
 });
+
+/**
+ * "Module 3 · Title" by position, leaving out a section of only 10-Day bonus lessons ("Your bonuses", Dec 21 2026):
+ * it shows just its title, and the Days keep their numbers.
+ */
+export function moduleLabels(modules: Array<{ title: string; lessons: Array<{ bonus?: boolean }> }>): string[] {
+  let n = 0;
+  return modules.map((m) => (m.lessons.length > 0 && m.lessons.every((l) => l.bonus) ? m.title : `Module ${++n} · ${m.title}`));
+}
