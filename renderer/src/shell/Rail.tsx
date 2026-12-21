@@ -130,6 +130,13 @@ function useGroups(user: SessionUser): Group[] {
   const ws = current.ws;
   const here = (section: Section) => ws === "ch" && current.section === section;
   const access = useMeAccess().data?.access;
+  // A Current Commerce creator sees no Bee badges (New, Hustle, Pro, Queen/King Bee) on anyone (Sharjeel, Dec 21
+  // 2026): the page is marked, and styles/app.css hides those pills, as the website does.
+  const ccViewer = access?.currentCommerce === true;
+  useEffect(() => {
+    if (ccViewer) document.documentElement.dataset.ccViewer = "true";
+    else delete document.documentElement.dataset.ccViewer;
+  }, [ccViewer]);
 
   const conversations = useConversations("creatorhive").data ?? [];
   const channelsHidden = useAreaHidden("channels");

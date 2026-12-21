@@ -2531,3 +2531,13 @@ html.is-popout body { background: var(--card); }
 .sb-more-row { display: flex; align-items: center; gap: 6px; }
 .sb-more-row .sb-item { flex: 1; min-width: 0; }
 .sb-more-row .btn { height: 24px; padding: 0 9px; font-size: 12px; flex: none; }
+
+/* A Current Commerce creator sees no Bee badges, on anyone (Sharjeel, Dec 21 2026; shell/Rail.tsx marks the page). */
+:root[data-cc-viewer] .badge-pill.k-new,
+:root[data-cc-viewer] .badge-pill.k-hustle,
+:root[data-cc-viewer] .badge-pill.k-pro,
+:root[data-cc-viewer] .badge-pill.k-top,
+:root[data-cc-viewer] .member-badge--new,
+:root[data-cc-viewer] .member-badge--hustle,
+:root[data-cc-viewer] .member-badge--pro,
+:root[data-cc-viewer] .member-badge--top { display: none !important; }
