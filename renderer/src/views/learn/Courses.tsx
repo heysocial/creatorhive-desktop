@@ -4,6 +4,7 @@ import { ch } from "../../lib/bridge";
 import {
   embedFor, serverNotes, lastLesson, lastLessonIn, loadNotes, percent, rememberLesson, saveNotes, setComplete, stamp, useCourse, useCourses, useLesson,
   type Course, type LessonNote,
+  moduleLabels,
 } from "../../lib/learn";
 import { RichText } from "../../lib/html";
 import { api } from "../../lib/api";
@@ -241,7 +242,7 @@ export function CoursePage({ id, lessonId: requested }: { id: string; lessonId?:
           <div className="ll-empty-modules">
             {course.data.modules.map((m, mi) => (
               <div key={m.id} className="ll-row" style={{ cursor: "default" }}>
-                <span>Module {mi + 1} · {m.title}</span>
+                <span>{moduleLabels(course.data!.modules)[mi]}</span>
                 <span className="faint">Coming soon</span>
               </div>
             ))}
@@ -275,7 +276,7 @@ export function CoursePage({ id, lessonId: requested }: { id: string; lessonId?:
                 <iframe ref={frame} key={`${embed.src}#${reloads}`} src={embed.src} title={lesson.data.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen />
               </div>
             ) : <div className="player empty"><VideoOff />This lesson's video link isn't one we can play. <button className="link" onClick={() => ch.app.openExternal(lesson.data!.videoUrl!)}>Open it in the browser</button></div>
-          ) : lesson.data ? <div className="player empty"><PlayCircle />No video yet</div> : <div className="player empty" />}
+          ) : lesson.data?.bonus ? null : lesson.data ? <div className="player empty"><PlayCircle />No video yet</div> : <div className="player empty" />}
           {embed ? (
             <div className="player-bar faint">
               {embed.provider === "youtube" ? <span>Space play · J / L skip 10s · ⌘↩ mark complete</span> : <span>⌘↩ mark complete</span>}
@@ -290,7 +291,7 @@ export function CoursePage({ id, lessonId: requested }: { id: string; lessonId?:
           <span className="bar"><i style={{ width: `${lessons.length ? (done / lessons.length) * 100 : 0}%` }} /></span>
           {course.data?.modules.map((m, mi) => (
             <div key={m.id}>
-              <div className="section-label ll-mod">Module {mi + 1} · {m.title}</div>
+              <div className="section-label ll-mod">{moduleLabels(course.data!.modules)[mi]}</div>
               {m.lessons.length === 0 ? <div className="ll-row faint" style={{ cursor: "default" }}><span>Coming soon</span></div> : null}
               {m.lessons.map((l) => (
                 <button key={l.id} className={`ll-row ${l.id === lessonId ? "on" : ""}`} onClick={() => go(l.id)}>
