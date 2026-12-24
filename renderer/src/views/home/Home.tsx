@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CURRENT_COMMERCE, TEN_DAY, WEEKEND_STARTER, openUpgrade, useFeedAccess, useHubReady } from "../../lib/access";
 import { ArrowUp, ChevronRight, Download, FileText, Image as ImageIcon, Loader2, Lock, MessageCircle, MoreHorizontal, Pin, Play, SquarePen, Wallet, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +10,8 @@ import {
   type CategoryKey, type Comment, type Post,
 } from "../../lib/feed";
 import { ago, money } from "../../lib/format";
-import { RichText } from "../../lib/html";
+import { openLink, RichText } from "../../lib/html";
+import { splitLinks } from "../../lib/linkify";
 import { nav } from "../../lib/nav";
 import { Avatar } from "../../lib/ui";
 import { Badge } from "../messages/MessageRow";
@@ -630,21 +631,31 @@ interface CommentActions {
   onReport?: () => void;
 }
 
-/** The comment's text with each picked "@Name" highlighted, as channel messages show mentions. */
+/**
+ * The comment's text with each picked "@Name" highlighted, as channel messages show mentions, and every link clickable:
+ * the browser, or the app for our own pages, as a deal's notes (Simon, Dec 24 2026; comments already posted too).
+ * Links are found first (lib/linkify.ts), so a link with an "@name" in it stays whole. The rest stays plain text.
+ */
 function CommentText({ comment, meId }: { comment: Comment; meId: string }) {
   const people = (comment.mentions ?? []).filter((m) => m.name);
-  if (!people.length) return <>{comment.body}</>;
   const escaped = people.map((m) => `@${m.name}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length);
-  const parts: ReactNode[] = [];
-  let last = 0;
-  for (const match of comment.body.matchAll(new RegExp(escaped.join("|"), "g"))) {
-    const person = people.find((m) => `@${m.name}` === match[0])!;
-    parts.push(comment.body.slice(last, match.index));
-    parts.push(<span key={match.index} className={`mention ${person.id === meId ? "self" : ""}`} data-user-id={person.id}>{match[0]}</span>);
-    last = match.index + match[0].length;
+  const pattern = escaped.length ? new RegExp(escaped.join("|"), "g") : null;
+  function mentions(text: string, key: number): ReactNode {
+    if (!pattern) return text;
+    const parts: ReactNode[] = [];
+    let last = 0;
+    for (const match of text.matchAll(pattern)) {
+      const person = people.find((m) => `@${m.name}` === match[0])!;
+      parts.push(text.slice(last, match.index));
+      parts.push(<span key={`${key}-${match.index}`} className={`mention ${person.id === meId ? "self" : ""}`} data-user-id={person.id}>{match[0]}</span>);
+      last = match.index + match[0].length;
+    }
+    parts.push(text.slice(last));
+    return parts;
   }
-  parts.push(comment.body.slice(last));
-  return <>{parts}</>;
+  return <>{splitLinks(comment.body).map((part, i) => part.href
+    ? <a key={i} href={part.href} className="text-link" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openLink(part.href!); }}>{part.text}</a>
+    : <Fragment key={i}>{mentions(part.text, i)}</Fragment>)}</>;
 }
 
 function CommentRow({ comment, postId, meId, editing, actions, onSaveEdit, onCancelEdit, readOnly }: {
